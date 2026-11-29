@@ -42,6 +42,7 @@
     "@types/node": "^26.6.5",
     "electron": "^45.1.0",
     "esbuild": "^0.28.2",
+    "hyparquet": "^1.33.2",
     "mp4box": "^2.5.0",
     "sherpa-onnx-node": "2.0.1",
     "typescript": "^7.0.2"
