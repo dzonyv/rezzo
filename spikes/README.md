@@ -91,6 +91,17 @@ npm run faces:appearance        # clip D: same person in close-up and two-shot, 
 
 Runs, embeddings and scores land in `<media>/voices/`.
 
+## Phase 5 check: suggesting clips
+
+```
+node suggest/parla.ts <ParlaSpeech-RS shard.parquet>     # an hour of CC BY speech, transcribed like the app
+node suggest/ask.ts <id> --model <file.gguf> --backend vulkan|cuda|cpu [--times]
+node suggest/heuristics.ts <id>                          # the no-model baseline
+node suggest/score.ts <id> [--fit]                       # every picks file against reference.json
+```
+
+llama.cpp (Vulkan, CUDA and CPU builds of b12847) goes in `vendor/bin/llama-<backend>/`, GGUF models in `models/llm/`; neither is in `tools.json` yet. Everything made from speech lands in `D:\RezzoMedia\suggest` (or `REZZO_SUGGEST`).
+
 ## Footage
 
 Real clips go in `D:\RezzoMedia\phase0\` (or wherever `REZZO_MEDIA` points), never in the repo. Transcripts, frames and debug videos made from them are written there too.

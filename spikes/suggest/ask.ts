@@ -2,7 +2,7 @@
  * Asks a local model, through llama-server, which stretches of a transcript
  * would make good short clips.
  *
- *   node suggest/ask.ts <transcript id> --model <gguf> [--backend vulkan|cuda]
+ *   node suggest/ask.ts <transcript id> --model <gguf> [--backend vulkan|cuda|cpu]
  *       [--window 8] [--overlap 1] [--ngl 99] [--cpu-moe 0] [--ctx 16384] [--tag name]
  *
  * The transcript is cut into windows of `window` minutes. Each window goes to
@@ -25,13 +25,15 @@ const { values, positionals } = parseArgs({
     backend: { type: 'string', default: 'vulkan' },
     window: { type: 'string', default: '8' },
     overlap: { type: 'string', default: '1' },
-    ngl: { type: 'string', default: '99' },
+    ngl: { type: 'string', default: 'auto' },
     'cpu-moe': { type: 'string', default: '0' },
     ctx: { type: 'string', default: '16384' },
     tag: { type: 'string' },
     port: { type: 'string', default: '8091' },
     minutes: { type: 'string' },
     think: { type: 'boolean', default: false },
+    /** Show each sentence's start time, so the model can judge length. */
+    times: { type: 'boolean', default: false },
   },
 });
 const id = positionals[0];
@@ -46,7 +48,7 @@ export const MAX_CLIP = 90;
 
 const SYSTEM = `You are an editor who cuts vertical short clips (TikTok, Reels, Shorts) out of long Serbian, Croatian or Bosnian podcasts and talk shows.
 
-You get part of a transcript as numbered sentences. Each line is "[number] (voice letter) text". Whisper wrote the transcript, so expect some wrong words.
+You get part of a transcript as numbered sentences. ${values.times ? 'Each line is "[number] minutes:seconds (voice letter) text", where the time is when the sentence starts; a clip lasts from the start of its first sentence to the start of the sentence after its last one.' : 'Each line is "[number] (voice letter) text".'} Whisper wrote the transcript, so expect some wrong words.
 
 Pick the stretches that would work best as a clip on their own, 20 to 90 seconds long. A good clip:
 - opens with a hook: a strong or surprising claim, a sharp question, a joke, the start of a story, a clash between two people;
@@ -91,8 +93,9 @@ interface Pick {
 }
 
 function server(): Promise<ChildProcess> {
-  const exe = path.join(vendorDir, values.backend === 'cuda' ? 'llama-cuda' : 'llama-vulkan', 'llama-server.exe');
-  const args = ['-m', modelPath, '--port', values.port!, '-c', values.ctx!, '-ngl', values.ngl!, '-fa', 'on', '--no-webui', '-np', '1', '-t', '8', '--jinja'];
+  const exe = path.join(vendorDir, `llama-${values.backend}`, 'llama-server.exe');
+  const args = ['-m', modelPath, '--port', values.port!, '-c', values.ctx!, '-fa', 'on', '--no-webui', '-np', '1', '-t', '8', '--jinja'];
+  if (values.ngl !== 'auto') args.push('-ngl', values.ngl!);
   if (Number(values['cpu-moe']) > 0) args.push('--n-cpu-moe', values['cpu-moe']!);
   const child = spawn(exe, args, { stdio: ['ignore', 'ignore', 'pipe'] });
   let log = '';
@@ -143,7 +146,7 @@ try {
   for (let from = 0, w = 0; from < lastTime; from += WINDOW - OVERLAP, w++) {
     const inWindow: Sentence[] = sentences.filter((s) => s.start >= from && s.start < from + WINDOW);
     if (inWindow.length < 5) break;
-    const lines = inWindow.map((s) => `[${s.n}] (${voiceName(s.voice)}) ${s.text}`).join('\n');
+    const lines = inWindow.map((s) => `[${s.n}]${values.times ? ` ${clock(s.start)}` : ''} (${voiceName(s.voice)}) ${s.text}`).join('\n');
     const t = performance.now();
     const answer = await ask(lines);
     let dropped = 0;

@@ -6,9 +6,9 @@
  *
  * Source: ParlaSpeech-RS 1.0 (CC BY 4.0, https://huggingface.co/datasets/classla/ParlaSpeech-RS),
  * sentence-sized pieces of the Serbian parliament's recordings with the
- * speaker's name. Pieces of one recording are put back in their order, with
- * the silence between them kept up to 1 s, so the result plays like the
- * session (sentences over 30 s are missing from the dataset).
+ * speaker's name. Pieces of one recording are put back in their order with
+ * 1 s of silence between them, so the result plays like the session
+ * (sentences over 30 s are missing from the dataset).
  *
  * Writes into <suggestDir>/<video>/: audio-16k.wav, whisper.json (large-v3-turbo
  * q5_0 with DTW and `sr`, as in the app), truth.json (who spoke when, from
@@ -76,9 +76,11 @@ const list: string[] = [];
 let t = 0;
 for (const [i, p] of chosen.entries()) {
   const prev = chosen[i - 1];
-  const gap = prev ? Math.min(MAX_GAP, Math.max(0, p.from - prev.to)) : 0;
+  // FFmpeg's concat demuxer plays the whole silence file whatever `duration`
+  // says, so every pause between pieces is exactly MAX_GAP.
+  const gap = prev ? MAX_GAP : 0;
   if (t + gap + (p.to - p.from) > MAX_SECONDS) break;
-  if (gap > 0) list.push(`file 'silence.flac'\nduration ${gap.toFixed(3)}`);
+  if (gap > 0) list.push(`file 'silence.flac'`);
   t += gap;
   const name = `p${String(i).padStart(5, '0')}.flac`;
   if (!existsSync(path.join(dir, 'pieces', name))) await writeFile(path.join(dir, 'pieces', name), p.bytes);
