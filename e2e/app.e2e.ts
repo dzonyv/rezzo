@@ -140,7 +140,7 @@ describe('app', () => {
     const launched = await launch();
     await (await launched.firstWindow()).locator('h1').waitFor();
     // No time limit of its own: after its code is done, the process can take tens of seconds to end on a busy machine.
-  const closed = launched.waitForEvent('close', { timeout: 0 });
+    const closed = launched.waitForEvent('close', { timeout: 0 });
     // As the new page takes over, before it has had a chance to listen.
     await launched.evaluate(({ BrowserWindow }) => {
       const win = BrowserWindow.getAllWindows()[0]!;
