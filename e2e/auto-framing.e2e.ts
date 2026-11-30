@@ -5,7 +5,7 @@
  * real pipeline (a low tone, then pink noise, with the number of people set to 2).
  */
 import { execFile } from 'node:child_process';
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, readFile, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { promisify } from 'node:util';
@@ -14,7 +14,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { ANALYSIS_VERSION, type ClipAnalysis, type Seat } from '../src/shared/analysis.ts';
 import { clipFromWords } from '../src/shared/clips.ts';
 import { videoLayerOf, type Project } from '../src/shared/project.ts';
-import { answerOpenDialog, answerSaveDialog, ffmpegExe, launchApp, openTool, pickView, seekTimeline, segmentOf, stopApp, until } from './helpers.ts';
+import { answerOpenDialog, ffmpegExe, launchApp, openTool, pickView, removeDir, saveAndClose, seekTimeline, segmentOf, stopApp, until } from './helpers.ts';
 
 const run = promisify(execFile);
 
@@ -71,11 +71,7 @@ beforeAll(async () => {
   await answerOpenDialog(app, video);
   await page.getByRole('button', { name: 'New project' }).click();
   file = path.join(dir, 'left-right.rezzo');
-  await answerSaveDialog(app, file);
-  await page.getByRole('textbox', { name: 'Project name' }).waitFor();
-  await page.keyboard.press('Control+S');
-  await until(async () => (await readFile(file, 'utf8').catch(() => '')).includes('"source"'));
-  await page.getByRole('button', { name: 'Close project' }).click();
+  await saveAndClose(app, page, file);
 
   const project = JSON.parse(await readFile(file, 'utf8')) as Project;
   const segments = [segmentOf(0.2, 2.2), segmentOf(2.8, 4.8), segmentOf(6.3, 7.8)];
@@ -97,7 +93,7 @@ beforeAll(async () => {
 
 afterAll(async () => {
   await stopApp(app);
-  await rm(dir, { recursive: true, force: true });
+  await removeDir(dir);
 });
 
 describe('automatic framing', () => {

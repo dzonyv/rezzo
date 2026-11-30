@@ -2,14 +2,14 @@
  * Project lifecycle against the built app. Native file dialogs are replaced
  * in the main process so the tests can choose the file.
  */
-import { copyFile, mkdtemp, readdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
+import { copyFile, mkdtemp, readdir, readFile, rename, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import type { ElectronApplication, Page } from 'playwright-core';
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { RezzoApi } from '../src/shared/api.ts';
 import { PROJECT_FORMAT } from '../src/shared/project.ts';
-import { answerOpenDialog, answerSaveDialog, holdSaveDialog, launchApp, makeTestVideo, stopApp, type Launched } from './helpers.ts';
+import { answerOpenDialog, answerSaveDialog, holdSaveDialog, launchApp, type Launched, makeTestVideo, removeDir, stopApp } from './helpers.ts';
 
 type PageGlobal = typeof globalThis & { rezzo: RezzoApi };
 
@@ -40,7 +40,7 @@ async function newProjectFrom(a: ElectronApplication, page: Page, file: string) 
 beforeAll(async () => {
   fixtures = await mkdtemp(path.join(tmpdir(), 'rezzo-fixtures-'));
   video = await makeTestVideo(path.join(fixtures, 'test-episode.mp4'));
-  return () => rm(fixtures, { recursive: true, force: true });
+  return () => removeDir(fixtures);
 });
 
 beforeEach(async () => {
@@ -49,7 +49,7 @@ beforeEach(async () => {
 
 afterEach(async () => {
   await stop();
-  await rm(dir, { recursive: true, force: true });
+  await removeDir(dir);
 });
 
 describe('projects', () => {
@@ -72,7 +72,7 @@ describe('projects', () => {
     await page.getByRole('button', { name: 'Save', exact: true }).click();
     await expect.poll(async () => JSON.parse(await readFile(file, 'utf8').catch(() => '{}')).name).toBe('Episode 12');
     await expect.poll(() => page.locator('.dirty').count()).toBe(0);
-    expect(await page.title()).toBe('Episode 12 — Rezzo');
+    await expect.poll(() => page.title()).toBe('Episode 12 — Rezzo');
 
     await page.getByRole('button', { name: 'Close project' }).click();
     await page.getByRole('button', { name: /Episode 12/ }).click();
@@ -134,7 +134,7 @@ describe('projects', () => {
     await page.keyboard.press('Control+S');
     await expect.poll(async () => JSON.parse(await readFile(fileB, 'utf8')).name).toBe('B2');
     expect(JSON.parse(await readFile(fileA, 'utf8')).name).toBe('A');
-    expect(await page.title()).toBe('B2 — Rezzo');
+    await expect.poll(() => page.title()).toBe('B2 — Rezzo');
   });
 
   it('refuses files without a picture', async () => {

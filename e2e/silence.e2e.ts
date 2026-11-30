@@ -5,7 +5,7 @@
  * during the pauses, so the test can read what ended up where.
  */
 import { execFile } from 'node:child_process';
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, readFile, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { promisify } from 'node:util';
@@ -13,7 +13,7 @@ import type { ElectronApplication, Page } from 'playwright-core';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { defaultVideoLayer } from '../src/shared/framing.ts';
 import type { Clip, Project } from '../src/shared/project.ts';
-import { analysisDone, answerOpenDialog, answerSaveDialog, ffmpegExe, ffprobeExe, launchApp, makeNumberedVideo, NUMBER_BIT_WIDTH, NUMBER_STRIP_HEIGHT, openTool, stopApp, until } from './helpers.ts';
+import { analysisDone, answerOpenDialog, answerSaveDialog, ffmpegExe, ffprobeExe, launchApp, makeNumberedVideo, NUMBER_BIT_WIDTH, NUMBER_STRIP_HEIGHT, openTool, removeDir, saveAndClose, stopApp } from './helpers.ts';
 
 const run = promisify(execFile);
 
@@ -82,11 +82,7 @@ beforeAll(async () => {
   await answerOpenDialog(app, video);
   await page.getByRole('button', { name: 'New project' }).click();
   const file = path.join(dir, 'numbered.rezzo');
-  await answerSaveDialog(app, file);
-  await page.getByRole('textbox', { name: 'Project name' }).waitFor();
-  await page.keyboard.press('Control+S');
-  await until(async () => (await readFile(file, 'utf8').catch(() => '')).includes('"source"'));
-  await page.getByRole('button', { name: 'Close project' }).click();
+  await saveAndClose(app, page, file);
 
   const project = JSON.parse(await readFile(file, 'utf8')) as Project;
   const word = (text: string, start: number, end: number) => ({ text, start, end, p: 0.9 });
@@ -112,7 +108,7 @@ beforeAll(async () => {
 
 afterAll(async () => {
   await stopApp(app);
-  await rm(dir, { recursive: true, force: true });
+  await removeDir(dir);
 });
 
 describe('removing pauses', () => {

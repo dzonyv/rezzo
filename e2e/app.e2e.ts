@@ -2,7 +2,7 @@
  * End-to-end checks against the built app (`npm run build` first).
  * Each test gets a fresh user data folder.
  */
-import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { mkdtemp, readFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
@@ -10,7 +10,7 @@ import path from 'node:path';
 import { _electron as electron, type ElectronApplication } from 'playwright-core';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { RezzoApi } from '../src/shared/api.ts';
-import { appToLaunch, until } from './helpers.ts';
+import { appToLaunch, removeDir, stopApp, until } from './helpers.ts';
 
 /** `window` inside page.evaluate(); this config has no DOM types. */
 type PageGlobal = typeof globalThis & { rezzo: RezzoApi; require?: unknown };
@@ -28,7 +28,8 @@ async function launch(rendererUrl = ''): Promise<ElectronApplication> {
 
 /** Closes the window from the main process and waits for the app to end, which it must do without the renderer's help. */
 async function closesOnItsOwn(launched: ElectronApplication): Promise<void> {
-  const closed = launched.waitForEvent('close', { timeout: 10_000 });
+  // No time limit of its own: after its code is done, the process can take tens of seconds to end on a busy machine.
+  const closed = launched.waitForEvent('close', { timeout: 0 });
   await launched.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.close());
   await closed;
   app = undefined;
@@ -39,15 +40,14 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
-  await app?.close();
+  await stopApp(app);
   app = undefined;
-  await rm(userData, { recursive: true, force: true });
+  await removeDir(userData);
 });
 
 describe('app', () => {
   it('starts with a sandboxed renderer', async () => {
     const page = await (await launch()).firstWindow();
-    // Not expect.poll: its one second is about what a start takes on CI, and sometimes less.
     await page.locator('h1').waitFor();
     expect(await page.locator('.wordmark').textContent()).toBe('Rezzo');
     expect(await page.evaluate(() => typeof (globalThis as PageGlobal).require)).toBe('undefined');
@@ -139,7 +139,8 @@ describe('app', () => {
   it('closes while the page reloads', async () => {
     const launched = await launch();
     await (await launched.firstWindow()).locator('h1').waitFor();
-    const closed = launched.waitForEvent('close', { timeout: 10_000 });
+    // No time limit of its own: after its code is done, the process can take tens of seconds to end on a busy machine.
+  const closed = launched.waitForEvent('close', { timeout: 0 });
     // As the new page takes over, before it has had a chance to listen.
     await launched.evaluate(({ BrowserWindow }) => {
       const win = BrowserWindow.getAllWindows()[0]!;

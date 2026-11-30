@@ -3,13 +3,13 @@
  * some things differently. The clip analysis once failed only here, since
  * MediaPipe's classic worker needs bundling that the dev server doesn't do.
  */
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdtemp } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import type { ElectronApplication, Page } from 'playwright-core';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { ClipAnalysis } from '../src/shared/analysis.ts';
-import { openThreeShots, startDevServer, stopApp } from './helpers.ts';
+import { openThreeShots, removeDir, startDevServer, stopApp } from './helpers.ts';
 
 /** `window` inside page.evaluate(); this config has no DOM types. */
 type PageGlobal = typeof globalThis & { __rezzoAnalysis: { state(): { status: string; detail: string | null; analysis: ClipAnalysis | null } } };
@@ -32,7 +32,7 @@ describe.skipIf(process.env['REZZO_E2E_EXECUTABLE'])('the app on the dev server'
   afterAll(async () => {
     await stopApp(app);
     server?.stop();
-    await rm(dir, { recursive: true, force: true });
+    await removeDir(dir);
   });
 
   it('analyses a clip', async () => {

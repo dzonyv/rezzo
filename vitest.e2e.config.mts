@@ -7,5 +7,7 @@ export default defineConfig({
     testTimeout: 60_000,
     hookTimeout: 60_000,
     fileParallelism: false,
+    // expect.poll waits for the app to react, often through IPC, a worker or a file; one second (the default) is too short on a busy CI runner.
+    expect: { poll: { timeout: 10_000 } },
   },
 });

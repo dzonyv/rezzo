@@ -7,13 +7,13 @@
  * your real tools folder (%LOCALAPPDATA%\Rezzo), so the download happens at
  * most once. Nothing from the video is written into the repo.
  */
-import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { mkdtemp, readFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import type { ElectronApplication } from 'playwright-core';
 import { _electron as electron } from 'playwright-core';
 import { afterAll, describe, expect, it } from 'vitest';
-import { answerOpenDialog, answerSaveDialog, stopApp } from './helpers.ts';
+import { answerOpenDialog, answerSaveDialog, removeDir, stopApp } from './helpers.ts';
 
 const video = process.env['REZZO_E2E_VIDEO'];
 let app: ElectronApplication | undefined;
@@ -21,7 +21,7 @@ let profile: string | undefined;
 
 afterAll(async () => {
   await stopApp(app);
-  if (profile) await rm(profile, { recursive: true, force: true });
+  if (profile) await removeDir(profile);
 });
 
 describe.skipIf(!video)('transcription (real footage)', () => {

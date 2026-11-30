@@ -6,7 +6,7 @@
  * the test reads back which frame ended up where.
  */
 import { execFile } from 'node:child_process';
-import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readdir, readFile, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { promisify } from 'node:util';
@@ -16,20 +16,7 @@ import { DEFAULT_CAPTION_STYLE } from '../src/shared/caption-style.ts';
 import { newCaptionLayer } from '../src/shared/captions.ts';
 import { defaultVideoLayer } from '../src/shared/framing.ts';
 import type { Clip, Project } from '../src/shared/project.ts';
-import {
-  analysisDone,
-  answerOpenDialog,
-  answerSaveDialog,
-  ffmpegExe,
-  ffprobeExe,
-  launchApp,
-  makeNumberedVideo,
-  NUMBER_BIT_WIDTH,
-  NUMBER_STRIP_HEIGHT,
-  openTool,
-  renamedFont,
-  stopApp,
-} from './helpers.ts';
+import { analysisDone, answerOpenDialog, answerSaveDialog, ffmpegExe, ffprobeExe, launchApp, makeNumberedVideo, NUMBER_BIT_WIDTH, NUMBER_STRIP_HEIGHT, openTool, removeDir, renamedFont, saveAndClose, stopApp } from './helpers.ts';
 
 const run = promisify(execFile);
 
@@ -56,15 +43,6 @@ const VECE_FRAME = 165;
 let dir: string;
 let app: ElectronApplication | undefined;
 let page: Page;
-
-/** expect.poll() for hooks, where vitest doesn't allow it. */
-async function until(check: () => Promise<boolean>, timeoutMs = 10_000): Promise<void> {
-  const end = Date.now() + timeoutMs;
-  while (!(await check())) {
-    if (Date.now() > end) throw new Error('timed out');
-    await new Promise((r) => setTimeout(r, 100));
-  }
-}
 
 function clip(name: string, start: number, end: number, layout: [number, 'full' | 'follow' | 'split'][], captions = false): Clip {
   const layer = defaultVideoLayer(start);
@@ -162,11 +140,7 @@ beforeAll(async () => {
   await answerOpenDialog(app, video);
   await page.getByRole('button', { name: 'New project' }).click();
   const file = path.join(dir, 'numbered.rezzo');
-  await answerSaveDialog(app, file);
-  await page.getByRole('textbox', { name: 'Project name' }).waitFor();
-  await page.keyboard.press('Control+S');
-  await until(async () => (await readFile(file, 'utf8').catch(() => '')).includes('"source"'));
-  await page.getByRole('button', { name: 'Close project' }).click();
+  await saveAndClose(app, page, file);
 
   const project = JSON.parse(await readFile(file, 'utf8')) as Project;
   project.transcript = {
@@ -196,7 +170,7 @@ beforeAll(async () => {
 
 afterAll(async () => {
   await stopApp(app);
-  await rm(dir, { recursive: true, force: true });
+  await removeDir(dir);
 });
 
 describe('export', () => {
