@@ -33,16 +33,18 @@ import { exec } from './exec.ts';
 import type { JobContext } from './index.ts';
 
 /**
- * "llama-wont-start": the server didn't come up, or failed before its first
+ * "llama-wont-start": the server didn't come up, or died before its first
  * answer (an old driver, a card without the memory), so the CPU build may
- * still work. "llama-failed": it failed later.
+ * still work. "llama-failed": anything else. `died`: the server went away.
  */
 export class LlamaError extends Error {
   readonly code: 'llama-wont-start' | 'llama-failed';
+  readonly died: boolean;
 
-  constructor(code: LlamaError['code'], message: string) {
+  constructor(code: LlamaError['code'], message: string, died = false) {
     super(message);
     this.code = code;
+    this.died = died;
   }
 }
 
@@ -101,7 +103,7 @@ function request(port: number, key: string, method: 'GET' | 'POST', url: string,
 
 const stopped = (child: ChildProcess): Promise<void> =>
   new Promise((resolve) => {
-    if (child.exitCode !== null || child.signalCode !== null) return resolve();
+    if (child.pid === undefined || child.exitCode !== null || child.signalCode !== null) return resolve();
     const timer = setTimeout(resolve, 5000);
     child.once('exit', () => {
       clearTimeout(timer);
@@ -169,7 +171,8 @@ export async function startLlama(
         res = await request(port, key, 'POST', '/v1/chat/completions', body, chatSignal);
       } catch (e) {
         if (chatSignal.aborted) throw e;
-        throw new LlamaError('llama-failed', `${exited ?? String(e)}\n${tail()}`);
+        // No answer at all: the server went away (its exit may not have been heard yet).
+        throw new LlamaError('llama-failed', `${exited ?? String(e)}\n${tail()}`, true);
       }
       if (res.status !== 200) throw new LlamaError('llama-failed', `llama-server answered ${res.status}: ${res.text.slice(0, 500)}`);
       const reply = JSON.parse(res.text) as { choices?: { message?: { content?: string } }[] };
@@ -232,7 +235,8 @@ export async function suggest(ctx: JobContext, req: SuggestRequest): Promise<Sug
     }
     return suggestionsOf(kept, rankedOrder(ranking, kept), limitFor(req.duration));
   } catch (e) {
-    if (!answered && e instanceof LlamaError) throw new LlamaError('llama-wont-start', e.message);
+    // Died on its first piece of work: likely the GPU, which the CPU build doesn't use. An answer it refused isn't.
+    if (!answered && e instanceof LlamaError && e.died) throw new LlamaError('llama-wont-start', e.message, true);
     throw e;
   } finally {
     await server.stop();

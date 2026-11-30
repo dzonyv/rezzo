@@ -55,9 +55,7 @@ export function SuggestionsPanel() {
             <li key={`${s.start}-${s.end}`}>
               <button type="button" title={t('suggest.show')} onClick={() => showSuggestion(s)}>
                 <span className="title">{s.title}</span>
-                <span className="meta">
-                  {formatDuration(s.start)} · {formatDuration(s.end - s.start)}
-                </span>
+                <span className="meta">{t('suggest.at', { start: formatDuration(s.start), length: formatDuration(s.end - s.start) })}</span>
               </button>
             </li>
           ))}

@@ -266,7 +266,8 @@
     "failed": "Predlozi nisu uspeli: {{detail}}",
     "downloadFailed": "Jezički model nije mogao da se preuzme: {{detail}}",
     "retry": "Pokušaj ponovo",
-    "show": "Izaberi ove reči u transkriptu"
+    "show": "Izaberi ove reči u transkriptu",
+    "at": "{{start}} · traje {{length}}"
   },
   "clipEditor": {
     "name": "Naziv klipa",

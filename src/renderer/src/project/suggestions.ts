@@ -57,13 +57,36 @@ function requestOf(project: Project): SuggestRequest | null {
 /** Each run gets a number, so a late answer to an older one is ignored. */
 let runs = 0;
 
+/**
+ * Resolves once the voices aren't being worked out: they're part of what the
+ * suggestions are kept under, so asking before they're in would miss the
+ * cache and say fresh suggestions are stale.
+ */
+function voicesSettled(): Promise<void> {
+  return new Promise((resolve) => {
+    if (voicesStore.getState().status !== 'running') return resolve();
+    const stop = voicesStore.subscribe((s) => {
+      if (s.status === 'running') return;
+      stop();
+      resolve();
+    });
+  });
+}
+
 /** Reads the episode and suggests clips, downloading what's missing first. */
 export async function suggestClips(): Promise<void> {
-  const project = projectStore.getState().project;
-  const request = project && requestOf(project);
-  if (!request) return;
+  const projectId = projectStore.getState().project?.id;
+  if (!projectId) return;
   const id = ++runs;
-  suggestionsStore.setState({ projectId: request.projectId, status: 'running', progress: null, error: null, detail: null });
+  suggestionsStore.setState({ projectId, status: 'running', progress: null, error: null, detail: null });
+  await voicesSettled();
+  const project = projectStore.getState().project;
+  const request = project?.id === projectId ? requestOf(project) : null;
+  if (id !== runs) return;
+  if (!request) {
+    suggestionsStore.setState({ status: suggestionsStore.getState().suggestions ? 'ready' : 'idle' });
+    return;
+  }
   let result: SuggestResult;
   try {
     result = await window.rezzo.invoke('suggest:start', request);
@@ -81,10 +104,12 @@ export function cancelSuggestions(): void {
 }
 
 /** Shows what the cache has for the episode that just opened. */
-async function loadCached(project: Project): Promise<void> {
-  const request = requestOf(project);
-  if (!request) return;
+async function loadCached(): Promise<void> {
   const id = ++runs;
+  await voicesSettled();
+  const project = projectStore.getState().project;
+  const request = project && requestOf(project);
+  if (id !== runs || !request) return;
   const cached = await window.rezzo.invoke('suggest:cached', request).catch(() => null);
   if (id !== runs || !cached) return;
   suggestionsStore.setState({ status: 'ready', suggestions: cached.suggestions, stale: cached.stale });
@@ -99,7 +124,7 @@ projectStore.subscribe((s, prev) => {
   if (suggestionsStore.getState().status === 'running') cancelSuggestions();
   runs++;
   suggestionsStore.setState(now && s.project ? { ...idle, projectId: s.project.id } : idle);
-  if (now && s.project) void loadCached(s.project);
+  if (now) void loadCached();
 });
 
 /** Selects the suggestion's words in the transcript, shows them and puts the player at its start. */
@@ -108,9 +133,9 @@ export function showSuggestion(suggestion: Suggestion): void {
   if (!transcript) return;
   const { words } = flatOf(transcript.segments);
   const first = words.findIndex((w) => w.start >= suggestion.start - 1e-6);
+  if (first < 0 || words[first]!.end > suggestion.end + 1e-6) return;
   let last = first;
   while (last + 1 < words.length && words[last + 1]!.end <= suggestion.end + 1e-6) last++;
-  if (first < 0 || words[first]!.end > suggestion.end + 1e-6) return;
   selectWords(first, last);
   seek(words[first]!.start);
 }

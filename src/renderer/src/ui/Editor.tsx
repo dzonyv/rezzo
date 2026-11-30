@@ -119,14 +119,23 @@ export function Editor() {
         {episode && (
           <aside className="episode-clips">
             <div className="side-tabs" role="tablist" aria-label={t('editor.sideTabs')}>
-              <button type="button" role="tab" aria-selected={sideTab === 'clips'} onClick={() => setSideTab('clips')}>
+              <button type="button" role="tab" id="side-tab-clips" aria-controls="side-panel" aria-selected={sideTab === 'clips'} onClick={() => setSideTab('clips')}>
                 {t('clips.title')}
               </button>
-              <button type="button" role="tab" aria-selected={sideTab === 'suggestions'} onClick={() => setSideTab('suggestions')}>
+              <button
+                type="button"
+                role="tab"
+                id="side-tab-suggestions"
+                aria-controls="side-panel"
+                aria-selected={sideTab === 'suggestions'}
+                onClick={() => setSideTab('suggestions')}
+              >
                 {t('suggest.tab')}
               </button>
             </div>
-            {sideTab === 'clips' ? <ClipList titled={false} /> : <SuggestionsPanel />}
+            <div role="tabpanel" id="side-panel" aria-labelledby={`side-tab-${sideTab}`}>
+              {sideTab === 'clips' ? <ClipList titled={false} /> : <SuggestionsPanel />}
+            </div>
           </aside>
         )}
       </section>

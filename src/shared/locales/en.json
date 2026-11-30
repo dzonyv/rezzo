@@ -266,7 +266,8 @@
     "failed": "Couldn't suggest clips: {{detail}}",
     "downloadFailed": "The language model couldn't be downloaded: {{detail}}",
     "retry": "Try again",
-    "show": "Select these words in the transcript"
+    "show": "Select these words in the transcript",
+    "at": "{{start}} · {{length}} long"
   },
   "clipEditor": {
     "name": "Clip name",

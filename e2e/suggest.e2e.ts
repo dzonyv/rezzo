@@ -136,7 +136,7 @@ describe('suggested clips', () => {
 
     await suggestionsTab().click();
     const items = page.locator('.suggestion-list li');
-    await expect.poll(() => items.allTextContents()).toEqual(['Druga trećina0:20 · 0:19', 'Početak0:00 · 0:19']);
+    await expect.poll(() => items.allTextContents()).toEqual(['Druga trećina0:20 · 0:19 long', 'Početak0:00 · 0:19 long']);
 
     await items.first().getByRole('button').click();
     const selected = page.locator('.transcript .w.selected');

@@ -113,26 +113,29 @@ export async function cachedSuggestions(request: unknown): Promise<CachedSuggest
 }
 
 let running: AbortController | undefined;
+/** Settles when the last job has ended, its server stopped. */
+let lastJob: Promise<unknown> = Promise.resolve();
 
 export function cancelSuggest(): void {
   running?.abort();
 }
 
 /**
- * The llama-server of the job running now. The worker stops it when the job
- * ends; if the worker is killed first (the app quitting) or crashes, the
+ * The llama-servers of the jobs running now. The worker stops each when its
+ * job ends; if the worker is killed first (the app quitting) or crashes, a
  * server would stay behind holding the GPU's memory, so main stops it.
  */
-let serverPid: number | undefined;
+const servers = new Set<number>();
 
 export function stopSuggestServer(): void {
-  if (serverPid === undefined) return;
-  try {
-    process.kill(serverPid);
-  } catch {
-    // gone already
+  for (const pid of servers) {
+    try {
+      process.kill(pid);
+    } catch {
+      // gone already
+    }
   }
-  serverPid = undefined;
+  servers.clear();
 }
 
 export async function startSuggest(sender: WebContents, request: unknown): Promise<SuggestResult> {
@@ -143,31 +146,44 @@ export async function startSuggest(sender: WebContents, request: unknown): Promi
   running?.abort();
   const abort = new AbortController();
   running = abort;
+  // The job it replaces stops its server first: two copies of the model may not fit on the card together.
+  const before = lastJob;
+  let ended!: () => void;
+  lastJob = new Promise<void>((resolve) => (ended = resolve));
   const send = (progress: SuggestProgress) => {
     if (!sender.isDestroyed()) sender.send('suggest:progress', { projectId, progress });
   };
 
   const run = async (build: Build) => {
     await installTools(await missingTools(build), send, abort.signal);
+    let pid: number | undefined;
     try {
       return await callWorker('suggest', [{ llamaDir: llamaDir(build), modelFile: modelFile(), words, duration: source.duration }], {
         signal: abort.signal,
         onProgress: (p) => {
           const progress = p as SuggestWorkerProgress;
-          if (progress.phase === 'server') serverPid = progress.pid;
+          if (progress.phase === 'server') servers.add((pid = progress.pid));
           else send(progress);
         },
       });
     } catch (e) {
-      if (e instanceof WorkerError && e.code === 'worker-exited') stopSuggestServer();
+      if (pid !== undefined && e instanceof WorkerError && e.code === 'worker-exited') {
+        try {
+          process.kill(pid);
+        } catch {
+          // gone already
+        }
+      }
       throw e;
     } finally {
-      // An answer, even a failure, comes after the worker stopped the server.
-      serverPid = undefined;
+      // Any answer from the worker, a failure too, comes after it stopped the server.
+      if (pid !== undefined) servers.delete(pid);
     }
   };
 
   try {
+    await before;
+    if (abort.signal.aborted) return { ok: false, error: 'cancelled' };
     const build = await llamaBuild();
     let suggestions;
     try {
@@ -194,6 +210,7 @@ export async function startSuggest(sender: WebContents, request: unknown): Promi
     return { ok: false, error: 'failed', detail };
   } finally {
     if (running === abort) running = undefined;
+    ended();
   }
 }
 
