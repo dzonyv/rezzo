@@ -46,7 +46,8 @@ export function UpdateNotice() {
   const { t, i18n } = useTranslation();
   const check = useSettings((s) => s.updateCheck);
   const [offer, setOffer] = useState<NewVersion | null>(null);
-  const [install, setInstall] = useState<InstallState>({ phase: 'idle' });
+  // Null until main says, so the offer isn't drawn with the wrong buttons first.
+  const [install, setInstall] = useState<InstallState | null>(null);
   // Only to draw the card again after something is put away.
   const [, setPutAwayCount] = useState(0);
 
@@ -105,7 +106,7 @@ export function UpdateNotice() {
     );
   }
 
-  if (install.phase === 'downloading') {
+  if (install?.phase === 'downloading') {
     const locale = localeOf(i18n.language);
     const left = secondsLeft(install);
     const percent = install.total > 0 ? Math.round((install.transferred / install.total) * 100) : 0;
@@ -131,7 +132,7 @@ export function UpdateNotice() {
     );
   }
 
-  if (install.phase === 'ready') {
+  if (install?.phase === 'ready') {
     if (putAway.has(install.version)) return null;
     return (
       <section className="update-card" aria-labelledby="update-title">
@@ -151,7 +152,7 @@ export function UpdateNotice() {
     );
   }
 
-  if (install.phase === 'failed' && !putAway.has(install.version)) {
+  if (install?.phase === 'failed' && !putAway.has(install.version)) {
     return (
       <section className="update-card" aria-labelledby="update-title">
         <h2 id="update-title">{t('updates.failed')}</h2>
@@ -169,7 +170,7 @@ export function UpdateNotice() {
     );
   }
 
-  if (check !== 'on' || !offer || putAway.has(offer.version)) return null;
+  if (check !== 'on' || !offer || !install || putAway.has(offer.version)) return null;
   const installable = install.phase !== 'unavailable';
   return (
     <section className="update-card" aria-labelledby="update-title">

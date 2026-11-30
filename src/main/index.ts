@@ -130,11 +130,8 @@ function registerHandlers(): void {
   handle('update:state', () => installState());
   handle('update:download', () => void startDownload());
   handle('update:cancel', () => cancelDownload());
-  handle('update:install', ({ window }) => {
-    // Pressed on the home screen, where nothing is left unsaved: the window closes without asking.
-    closeApproved.add(window);
-    return installNow();
-  });
+  // Pressed on the home screen, where nothing is left unsaved: the window closes without asking.
+  handle('update:install', ({ window }) => installNow(() => closeApproved.add(window)));
   handle('storage:usage', () => storageUsage());
   handle('storage:clear', (_ctx, what) => clearStorage(what));
   handle('storage:reveal', () => revealStorage());

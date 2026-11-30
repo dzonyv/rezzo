@@ -82,8 +82,10 @@ describe('installing a newer version', () => {
     // Not installed yet: it waits for the button, or for the app to quit.
     expect(made[0]!.installed).toBeNull();
     expect(made[0]!.autoInstallOnAppQuit).toBe(true);
-    await install.installNow();
+    let approved = 0;
+    await install.installNow(() => approved++);
     expect(made[0]!.installed).toEqual([true, true]);
+    expect(approved).toBe(1);
   });
 
   it('passes progress on, a few times a second at most', async () => {
@@ -134,6 +136,25 @@ describe('installing a newer version', () => {
     await install.startDownload();
     expect(install.installState().phase).toBe('failed');
     expect(await readFile(path.join(dir, 'logs', 'rezzo.log'), 'utf8')).toContain('no newer version');
+  });
+
+  it('downloads once when pressed twice', async () => {
+    let downloads = 0;
+    feed.download = () => {
+      downloads++;
+      return Promise.resolve(['file']);
+    };
+    const install = await import('./install.ts');
+    await Promise.all([install.startDownload(), install.startDownload()]);
+    expect(downloads).toBe(1);
+    expect(install.installState().phase).toBe('ready');
+  });
+
+  it("doesn't quit, or let the window close unasked, with nothing downloaded", async () => {
+    const install = await import('./install.ts');
+    let approved = 0;
+    await install.installNow(() => approved++);
+    expect(approved).toBe(0);
   });
 
   it('does nothing run from source', async () => {

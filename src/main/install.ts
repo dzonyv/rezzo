@@ -78,9 +78,19 @@ function getUpdater(): Promise<NsisUpdater> {
   return updater;
 }
 
+/** The download being started or running; a second press joins it. */
+let running: Promise<void> | undefined;
+
 /** Finds the newest release in its feed and downloads it; the page follows along through 'update:changed'. */
-export async function startDownload(): Promise<void> {
-  if (!installable() || state.phase === 'downloading' || state.phase === 'ready') return;
+export function startDownload(): Promise<void> {
+  if (!installable() || state.phase === 'ready') return Promise.resolve();
+  running ??= download().finally(() => {
+    running = undefined;
+  });
+  return running;
+}
+
+async function download(): Promise<void> {
   let version = state.phase === 'failed' ? state.version : '';
   try {
     const made = await getUpdater();
@@ -89,6 +99,7 @@ export async function startDownload(): Promise<void> {
     version = found.updateInfo.version;
     const { CancellationToken } = await import('electron-updater');
     cancelToken = new CancellationToken();
+    lastProgress = 0;
     setState({ phase: 'downloading', version, transferred: 0, total: 0, bytesPerSecond: 0 });
     await made.downloadUpdate(cancelToken);
     setState({ phase: 'ready', version });
@@ -110,9 +121,13 @@ export function cancelDownload(): void {
 
 /**
  * Quits and runs the installer silently; it starts the new version when
- * it's done. Only from the home screen, where nothing is left unsaved.
+ * it's done. Only from the home screen, where nothing is left unsaved:
+ * `beforeQuit` lets the window close without asking, and is called only
+ * when it really quits.
  */
-export async function installNow(): Promise<void> {
+export async function installNow(beforeQuit: () => void): Promise<void> {
   if (state.phase !== 'ready' || !updater) return;
-  (await updater).quitAndInstall(true, true);
+  const ready = await updater;
+  beforeQuit();
+  ready.quitAndInstall(true, true);
 }
