@@ -21,6 +21,14 @@ export const clipDockSchema = z.object({
 export type ClipDock = z.infer<typeof clipDockSchema>;
 export const DEFAULT_CLIP_DOCK: ClipDock = { size: 'normal', height: 360 };
 
+/**
+ * Whether to ask GitHub for a newer version (shared/updates.ts). 'ask' until
+ * the user answers the question on the home screen: nothing goes over the
+ * network on its own before they say yes.
+ */
+export const UPDATE_CHECKS = ['ask', 'on', 'off'] as const;
+export type UpdateCheck = (typeof UPDATE_CHECKS)[number];
+
 export const settingsSchema = z.object({
   uiLanguage: z.enum(UI_LANGUAGES),
   /** The folder of the last export, offered again next time; null until the first one. */
@@ -39,6 +47,7 @@ export const settingsSchema = z.object({
   clipDock: clipDockSchema,
   /** Whose buttons the clip editor shows over the picture (shared/safe-zones.ts), or nobody's. */
   safeZones: z.enum(['off', ...PLATFORMS]),
+  updateCheck: z.enum(UPDATE_CHECKS),
 });
 export type Settings = z.infer<typeof settingsSchema>;
 
@@ -56,6 +65,7 @@ export function defaultSettings(uiLanguage: UiLanguage): Settings {
     fonts: [],
     clipDock: DEFAULT_CLIP_DOCK,
     safeZones: 'off',
+    updateCheck: 'ask',
   };
 }
 

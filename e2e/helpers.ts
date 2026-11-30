@@ -170,13 +170,15 @@ export function appToLaunch(): { executablePath?: string; args: string[] } {
 /**
  * Starts the app (see appToLaunch) with its own profile and local data
  * folders under `dir`. With `rendererUrl` the page comes from that dev
- * server, as in `npm run dev`, and not from the build.
+ * server, as in `npm run dev`, and not from the build; `env` adds to its
+ * environment.
  */
-export async function launchApp(dir: string, rendererUrl = ''): Promise<Launched> {
+export async function launchApp(dir: string, rendererUrl = '', env: Record<string, string> = {}): Promise<Launched> {
   const app = await electron.launch({
     ...appToLaunch(),
     env: {
       ...process.env,
+      ...env,
       REZZO_USER_DATA: path.join(dir, 'profile'),
       REZZO_LOCAL_DATA: path.join(dir, 'local'),
       ELECTRON_RENDERER_URL: rendererUrl,

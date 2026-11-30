@@ -473,6 +473,85 @@ button.version:hover:not(:disabled) {
   background: #45403a;
 }
 
+/* Whether to look for new versions, then a newer one when there is one: a card like the one above. */
+.update-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 14px 14px 14px 16px;
+  border-radius: var(--radius-card);
+  background: var(--surface-2);
+}
+
+.update-card h2 {
+  margin: 0;
+  padding-right: 24px;
+}
+
+.update-card .number {
+  font-family: var(--font-mono);
+  font-weight: 500;
+  color: var(--accent);
+}
+
+.update-card p {
+  margin: 0;
+  color: var(--text-soft);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.update-card .buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 2px;
+}
+
+.update-card button,
+.update-card a.button {
+  padding: 5px 13px;
+  font-size: 13px;
+  background: var(--surface-3);
+}
+
+.update-card button:not(.primary):hover:not(:disabled) {
+  background: #45403a;
+}
+
+.update-card button.primary,
+.update-card a.button {
+  background: var(--accent);
+  color: var(--accent-text);
+  font-weight: 700;
+  border-radius: 999px;
+  text-decoration: none;
+}
+
+.update-card a.button:hover {
+  background: #ffe04d;
+}
+
+.update-card button.close {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  display: grid;
+  place-items: center;
+  background: none;
+  color: var(--text-dim);
+  font-size: 15px;
+}
+
+.update-card button.close:hover:not(:disabled) {
+  background: var(--surface-3);
+  color: var(--text);
+}
+
 .home-side .recent {
   flex: 1;
   min-height: 0;
@@ -538,6 +617,7 @@ button.version:hover:not(:disabled) {
   white-space: nowrap;
 }
 
+.home-side .update-setting,
 .home-side .language {
   display: flex;
   align-items: center;
@@ -545,6 +625,11 @@ button.version:hover:not(:disabled) {
   gap: 10px;
   color: var(--text-dim);
   font-size: 13px;
+}
+
+/* The two settings sit together, closer than the sections above them. */
+.home-side .update-setting + .language {
+  margin-top: -12px;
 }
 
 /* A row of buttons where one is on, as one rounded piece. */
