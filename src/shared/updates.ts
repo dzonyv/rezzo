@@ -52,9 +52,12 @@ export function versionOfRelease(answer: unknown): NewVersion | null {
   return { version: parsed.join('.'), url: `${RELEASES_PAGE}/tag/${encodeURIComponent(release.tag_name)}` };
 }
 
-/** What to show: the latest release when it's newer than this copy and wasn't dismissed. */
+/**
+ * What to show: the latest release when it's newer than this copy and wasn't
+ * dismissed. Nothing when either isn't a plain version (a test build).
+ */
 export function versionToOffer(latest: NewVersion | null, current: string, dismissed: string | null): NewVersion | null {
-  if (!latest || latest.version === dismissed) return null;
+  if (!latest || latest.version === dismissed || !parseVersion(latest.version) || !parseVersion(current)) return null;
   return compareVersions(latest.version, current) > 0 ? latest : null;
 }
 
@@ -69,7 +72,7 @@ export const updateStateSchema = z.object({
   /** When GitHub last answered. */
   checkedAt: z.string().nullable(),
   /** What it said was the latest release, so a restart within the day still knows. */
-  latest: z.object({ version: z.string(), url: z.string().startsWith(`${RELEASES_PAGE}/tag/`) }).nullable(),
+  latest: z.object({ version: z.string().refine((v) => parseVersion(v) !== null), url: z.string().startsWith(`${RELEASES_PAGE}/tag/`) }).nullable(),
   /** The version whose notice the user closed; a later one shows again. */
   dismissed: z.string().nullable(),
 });

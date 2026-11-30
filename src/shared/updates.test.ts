@@ -47,6 +47,9 @@ describe('releases', () => {
     // Dismissing one version doesn't hide the next.
     expect(versionToOffer(latest, '0.1.0', '0.1.0')).toBe(latest);
     expect(versionToOffer(null, '0.1.0', null)).toBeNull();
+    // A test build's version, or a damaged one, offers nothing rather than failing.
+    expect(versionToOffer(latest, '0.2.0-beta.1', null)).toBeNull();
+    expect(versionToOffer({ ...latest, version: 'latest' }, '0.1.0', null)).toBeNull();
   });
 });
 

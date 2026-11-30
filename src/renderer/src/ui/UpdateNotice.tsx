@@ -18,7 +18,11 @@ export function UpdateNotice() {
   useEffect(() => {
     if (check !== 'on') return;
     let live = true;
-    void window.rezzo.invoke('app:new-version').then((found) => live && setOffer(found));
+    // A failure is already in the log (main/ipc.ts); the notice just doesn't show.
+    window.rezzo.invoke('app:new-version').then(
+      (found) => live && setOffer(found),
+      () => {},
+    );
     return () => {
       live = false;
     };
@@ -44,7 +48,7 @@ export function UpdateNotice() {
   if (check !== 'on' || !offer) return null;
   const dismiss = () => {
     setOffer(null);
-    void window.rezzo.invoke('app:dismiss-version', offer.version);
+    window.rezzo.invoke('app:dismiss-version', offer.version).catch(() => {});
   };
   return (
     <section className="update-card" aria-labelledby="update-title">

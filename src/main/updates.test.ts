@@ -59,14 +59,19 @@ describe('update check', () => {
 
   it('stays quiet when the check fails, and writes it to the log', async () => {
     fetch.mockImplementationOnce(() => Promise.reject(new TypeError('net::ERR_INTERNET_DISCONNECTED')));
-    expect(await (await start()).newVersion()).toBeNull();
+    const offline = await start();
+    expect(await offline.newVersion()).toBeNull();
+    // Back online in the same run: the next visit to the home screen asks again.
+    fetch.mockImplementationOnce(() => answer(newer));
+    expect(await offline.newVersion()).toMatchObject({ version: '99.0.0' });
+    await rm(path.join(dir, 'update-check.json'));
     fetch.mockImplementationOnce(() => answer({ message: 'API rate limit exceeded' }, 403));
     expect(await (await start()).newVersion()).toBeNull();
     const logged = await readFile(path.join(dir, 'logs', 'rezzo.log'), 'utf8');
     expect(logged).toContain('ERR_INTERNET_DISCONNECTED');
     expect(logged).toContain('HTTP 403');
     // A failed check isn't counted as one: the next start tries again.
-    expect(fetch).toHaveBeenCalledTimes(2);
+    expect(fetch).toHaveBeenCalledTimes(3);
   });
 
   it('offers nothing for a prerelease or the same version', async () => {

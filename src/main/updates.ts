@@ -26,7 +26,9 @@ const releaseUrl = (): string => process.env['REZZO_RELEASES_URL'] || LATEST_REL
 
 /** What's kept between runs, as last read or written. */
 let state: Promise<UpdateState> | undefined;
-/** This run's check: one per run, however often the home screen asks. */
+/** The last change still being written; the next one waits for it, so two can't undo each other. */
+let saving: Promise<unknown> = Promise.resolve();
+/** This run's check, however often the home screen asks; cleared when it fails, so a later visit tries again. */
 let checked: Promise<void> | undefined;
 
 function loadState(): Promise<UpdateState> {
@@ -37,14 +39,18 @@ function loadState(): Promise<UpdateState> {
   return state;
 }
 
-async function saveState(patch: Partial<UpdateState>): Promise<void> {
-  const next = { ...(await loadState()), ...patch };
-  state = Promise.resolve(next);
-  try {
-    await writeFileAtomic(stateFile(), JSON.stringify(next, null, 2));
-  } catch (e) {
-    log('warn', 'updates', `couldn't save the update check: ${errorText(e)}`);
-  }
+function saveState(patch: Partial<UpdateState>): Promise<void> {
+  const mine = saving.then(async () => {
+    const next = { ...(await loadState()), ...patch };
+    state = Promise.resolve(next);
+    try {
+      await writeFileAtomic(stateFile(), JSON.stringify(next, null, 2));
+    } catch (e) {
+      log('warn', 'updates', `couldn't save the update check: ${errorText(e)}`);
+    }
+  });
+  saving = mine;
+  return mine;
 }
 
 /** GitHub's latest release, or null when it isn't one to offer. Throws when there's no usable answer. */
@@ -65,8 +71,9 @@ async function check(): Promise<void> {
     const latest = await fetchLatest();
     await saveState({ checkedAt: new Date().toISOString(), latest });
   } catch (e) {
-    // Offline is ordinary; it waits for the next start, and the user hears nothing.
+    // Offline is ordinary: the user hears nothing, and the next visit to the home screen tries again.
     log('warn', 'updates', `couldn't check for a new version: ${errorText(e)}`);
+    checked = undefined;
   }
 }
 
