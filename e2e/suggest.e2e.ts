@@ -1,12 +1,12 @@
 /**
  * Suggested clips: llama.cpp's server with a language model, started and
- * stopped by the media worker. The model here is stories260K (Andrej
- * Karpathy's TinyStories model from llama2.c, MIT, 1.2 MB, in the GGUF that
- * ggml-org converted for llama.cpp's own tests), passed in with
- * REZZO_SUGGEST_MODEL so CI downloads no gigabytes. It can't tell a good clip
- * from a bad one, so the first test checks the run (the server starts,
- * answers into the schema, stops, the result is cached) and the second the
- * list, from a cache file written by hand.
+ * stopped by the media worker, and the Suggestions tab. The model here is
+ * stories260K (Andrej Karpathy's TinyStories model from llama2.c, MIT,
+ * 1.2 MB, in the GGUF that ggml-org converted for llama.cpp's own tests),
+ * passed in with REZZO_SUGGEST_MODEL so CI downloads no gigabytes. It can't
+ * tell a good clip from a bad one, so the first test checks the run (the
+ * server starts, answers into the schema, stops, the result is cached) and
+ * the others the cards, from a cache file written by hand.
  *
  * On a machine without a GPU (CI) the app downloads llama.cpp's CPU build,
  * 25 MB, as it would for a user.
@@ -23,7 +23,7 @@ import { install } from '../src/node/tools/download.ts';
 import type { SuggestStatus } from '../src/shared/api.ts';
 import type { Project } from '../src/shared/project.ts';
 import { SUGGESTIONS_VERSION, type CachedSuggestions } from '../src/shared/suggest.ts';
-import { answerOpenDialog, launchApp, makeTestVideo, removeDir, saveAndClose, stopApp } from './helpers.ts';
+import { answerOpenDialog, ffmpegExe, launchApp, removeDir, saveAndClose, stopApp } from './helpers.ts';
 
 const run = promisify(execFile);
 
@@ -45,9 +45,14 @@ let dir: string;
 let app: ElectronApplication | undefined;
 let page: Page;
 let project: Project;
+let file: string;
+/** What the cache keeps the first run's suggestions under: these words with these voices. */
+let key = '0'.repeat(64);
 
-const projectButton = () => page.getByRole('button', { name: /sixty-seconds/ });
-const suggestionsTab = () => page.getByRole('tab', { name: 'Suggestions' });
+const projectButton = () => page.getByRole('button', { name: /twenty-minutes/ });
+const suggestionsTab = () => page.getByRole('tab', { name: /Suggestions/ });
+const cards = () => page.locator('.suggestion-list .suggestion');
+const titles = () => page.locator('.suggestion-list .suggestion .title').allTextContents();
 const cacheFile = () => path.join(dir, 'local', 'cache', project.source!.fingerprint, `suggestions.v${SUGGESTIONS_VERSION}.json`);
 
 /** llama-server processes running this test's model. */
@@ -60,15 +65,56 @@ async function serversRunning(): Promise<number> {
   return stdout.split('\n').filter((line) => line.includes(modelFile)).length;
 }
 
+async function saved(): Promise<Project> {
+  await page.keyboard.press('Control+S');
+  await expect.poll(() => page.locator('.topbar .dirty').count()).toBe(0);
+  return JSON.parse(await readFile(file, 'utf8')) as Project;
+}
+
+/** Closes the project and opens it again, which reads the suggestions from the cache. */
+async function reopen(): Promise<void> {
+  await page.getByRole('button', { name: 'Close project' }).click();
+  await projectButton().click();
+  await page.locator('.transcript .w').first().waitFor();
+  await suggestionsTab().click();
+}
+
+/**
+ * Four suggestions in the cache, best first, kept under the key of the
+ * words as they are. The episode lasts 20 minutes, so three show at a time
+ * (ten per hour).
+ */
+async function cacheSuggestions(): Promise<void> {
+  const cached: CachedSuggestions = {
+    version: SUGGESTIONS_VERSION,
+    key,
+    createdAt: new Date().toISOString(),
+    suggestions: [
+      { start: 20.2, end: 40.1, title: 'Druga trećina', rank: 1 },
+      { start: 0.2, end: 20.1, title: 'Početak', rank: 2 },
+      { start: 40.2, end: 59.1, title: 'Kraj', rank: 3 },
+      { start: 5.2, end: 25.1, title: 'Preklapa se sa početkom', rank: 4 },
+    ],
+  };
+  await writeFile(cacheFile(), JSON.stringify(cached));
+}
+
 beforeAll(async () => {
   await install(TINY_MODEL, modelDir);
   dir = await mkdtemp(path.join(tmpdir(), 'rezzo-e2e-'));
-  const video = await makeTestVideo(path.join(dir, 'sixty-seconds.mp4'), { seconds: 60 });
+  // Twenty minutes of a grey picture and a tone, small and quick to make; the words are in the first minute.
+  const video = path.join(dir, 'twenty-minutes.mp4');
+  await run(ffmpegExe(), [
+    '-y', '-v', 'error',
+    '-f', 'lavfi', '-i', 'color=c=gray:size=160x90:rate=10:duration=1200',
+    '-f', 'lavfi', '-i', 'sine=frequency=300:sample_rate=16000:duration=1200',
+    '-c:v', 'libx264', '-preset', 'ultrafast', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-shortest', video,
+  ]);
 
   ({ app, page } = await launchApp(dir, '', { REZZO_SUGGEST_MODEL: modelFile }));
   await answerOpenDialog(app, video);
   await page.getByRole('button', { name: 'New project' }).click();
-  const file = path.join(dir, 'sixty-seconds.rezzo');
+  file = path.join(dir, 'twenty-minutes.rezzo');
   await saveAndClose(app, page, file);
 
   project = JSON.parse(await readFile(file, 'utf8')) as Project;
@@ -96,53 +142,95 @@ afterAll(async () => {
 
 describe('suggested clips', () => {
   it('runs the model on the transcript, stops it and keeps the result', { timeout: 5 * 60_000 }, async () => {
-    // The voices are part of what the suggestions are kept under; with them found, asking twice is asking the same.
-    await expect.poll(() => page.locator('.voice-list li').count(), { timeout: 30_000 }).toBeGreaterThan(0);
     await suggestionsTab().click();
+    // The first-run card says what it does; the test's model needs no download.
+    await page.getByRole('heading', { name: 'Suggested clips' }).waitFor();
     await page.getByRole('button', { name: 'Suggest clips' }).click();
     // This model finds nothing worth a clip; what matters is that the run ends well.
     await page.getByText('Nothing in this episode stood out as a clip.').waitFor({ timeout: 4 * 60_000 });
-    await page.getByRole('button', { name: 'Suggest again' }).waitFor();
 
     const cached = JSON.parse(await readFile(cacheFile(), 'utf8')) as CachedSuggestions;
     expect(cached).toMatchObject({ version: SUGGESTIONS_VERSION, suggestions: [] });
     expect(cached.key).toMatch(/^[0-9a-f]{64}$/);
+    key = cached.key;
     await expect.poll(serversRunning).toBe(0);
     // Without a GPU it was the CPU build, downloaded just now; with one, the build that ships with the app.
     type Rezzo = { rezzo: { invoke(channel: 'suggest:status'): Promise<SuggestStatus> } };
     const { device } = await page.evaluate(() => (globalThis as unknown as Rezzo).rezzo.invoke('suggest:status'));
     expect(existsSync(path.join(dir, 'local', 'tools', 'llama-cpu', '.installed'))).toBe(device === 'cpu');
 
-    // Asked again with nothing changed, the cache answers without starting the model.
-    await page.getByRole('button', { name: 'Suggest again' }).click();
+    // Opened again, the episode shows what the cache has, without the model.
+    await reopen();
     await page.getByText('Nothing in this episode stood out as a clip.').waitFor();
     expect(await serversRunning()).toBe(0);
   });
 
-  it('lists the cached suggestions when the episode opens, and selects one\'s words', async () => {
-    const cached: CachedSuggestions = {
-      version: SUGGESTIONS_VERSION,
-      key: '0'.repeat(64),
-      createdAt: new Date().toISOString(),
-      suggestions: [
-        { start: 20.2, end: 40.1, title: 'Druga trećina', rank: 1 },
-        { start: 0.2, end: 20.1, title: 'Početak', rank: 2 },
-      ],
-    };
-    await writeFile(cacheFile(), JSON.stringify(cached));
-    await page.getByRole('button', { name: 'Close project' }).click();
-    await projectButton().click();
-    await page.locator('.transcript .w').first().waitFor();
+  it('shows the cached suggestions as cards and marks, and a card selects its words', async () => {
+    await cacheSuggestions();
+    await reopen();
+    await page.getByText('From the transcript, best first').waitFor();
+    expect(await page.locator('.suggest-stale').count()).toBe(0);
 
-    await suggestionsTab().click();
-    const items = page.locator('.suggestion-list li');
-    await expect.poll(() => items.allTextContents()).toEqual(['Druga trećina0:20 · 0:19 long', 'Početak0:00 · 0:19 long']);
+    await expect.poll(titles).toEqual(['Druga trećina', 'Početak', 'Kraj']);
+    expect(await cards().first().locator('.meta').textContent()).toBe('0:20 · 0:19');
+    expect(await suggestionsTab().textContent()).toBe('Suggestions 3');
+    expect(await page.locator('.strip-suggestions button').count()).toBe(3);
 
-    await items.first().getByRole('button').click();
+    await cards().first().getByRole('button', { name: /Druga trećina/ }).click();
     const selected = page.locator('.transcript .w.selected');
     await expect.poll(() => selected.count()).toBe(40);
     expect((await selected.first().textContent())?.trim()).toBe('reč40');
     expect((await selected.last().textContent())?.trim()).toBe('reč79.');
-    await page.locator('.selection-bar').getByRole('button', { name: 'Make clip' }).waitFor();
+    await expect.poll(() => page.locator('.selection-bar').textContent()).toMatch(/^Suggestion: 0:20/);
+    expect(await cards().first().getAttribute('class')).toContain('on');
+
+    // The mark on the strip does the same for its suggestion.
+    await page.getByRole('button', { name: 'Suggestion: Kraj' }).click();
+    await expect.poll(() => selected.first().textContent()).toMatch(/reč80/);
+    expect(await cards().nth(2).getAttribute('class')).toContain('on');
+    await page.locator('.selection-bar').getByRole('button', { name: 'Clear' }).click();
+  });
+
+  it('dismisses a suggestion for good, as one undo step', async () => {
+    await cards().nth(1).getByRole('button', { name: 'Dismiss suggestion' }).click();
+    // The next one comes up, except the one that is the same moment as a dismissed one.
+    await expect.poll(titles).toEqual(['Druga trećina', 'Kraj']);
+    expect((await saved()).suggestions.dismissed).toEqual([{ start: 0.2, end: 20.1 }]);
+
+    await page.getByRole('button', { name: 'Undo', exact: true }).click();
+    await expect.poll(titles).toEqual(['Druga trećina', 'Početak', 'Kraj']);
+
+    // Dismissed from the selection bar, and still dismissed after opening the episode again.
+    await cards().first().getByRole('button', { name: /Druga trećina/ }).click();
+    await page.locator('.selection-bar').getByRole('button', { name: 'Dismiss' }).click();
+    await expect.poll(titles).toEqual(['Početak', 'Kraj', 'Preklapa se sa početkom']);
+    expect((await saved()).suggestions.dismissed).toEqual([{ start: 20.2, end: 40.1 }]);
+    await reopen();
+    await expect.poll(titles).toEqual(['Početak', 'Kraj', 'Preklapa se sa početkom']);
+  });
+
+  it('makes a clip from a suggestion, named after its title', async () => {
+    await cards().nth(1).getByRole('button', { name: 'Make clip' }).click();
+    await page.locator('.clip-stage button.back').click();
+
+    const made = (await saved()).clips;
+    expect(made).toHaveLength(1);
+    expect(made[0]).toMatchObject({ name: 'Kraj' });
+    expect(made[0]!.start).toBeLessThanOrEqual(40.2);
+    expect(made[0]!.end).toBeGreaterThanOrEqual(59.1);
+
+    // A suggestion made into a clip leaves the list.
+    await suggestionsTab().click();
+    await expect.poll(titles).toEqual(['Početak', 'Preklapa se sa početkom']);
+    expect(await page.getByRole('tab', { name: /Clips/ }).textContent()).toBe('Clips 1');
+  });
+
+  it('says the suggestions are stale once a word changes, and back after undo', async () => {
+    await page.locator('.transcript .w').first().dblclick();
+    await page.keyboard.type('promenjeno');
+    await page.keyboard.press('Enter');
+    await page.getByText(/changed after these were suggested/).waitFor();
+    await page.getByRole('button', { name: 'Undo', exact: true }).click();
+    await expect.poll(() => page.getByText(/changed after these were suggested/).count()).toBe(0);
   });
 });
