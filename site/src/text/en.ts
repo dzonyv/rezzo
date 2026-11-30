@@ -118,7 +118,7 @@ export const en: Text = {
       },
       {
         q: 'Does Rezzo upload my video anywhere?',
-        a: 'No. The video and the transcript stay on your computer. Rezzo goes online the first time you transcribe, to download whisper.cpp and the speech model, and, if you say yes when it asks, once a day to see whether there's a new version.',
+        a: "No. The video and the transcript stay on your computer. Rezzo goes online the first time you transcribe, to download whisper.cpp and the speech model, and, if you say yes when it asks, once a day to see whether there's a new version.",
       },
       {
         q: 'What language does it transcribe?',
