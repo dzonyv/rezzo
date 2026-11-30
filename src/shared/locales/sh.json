@@ -42,7 +42,8 @@
     "undoWhat": "Poništi: {{what}}",
     "redoWhat": "Ponovi: {{what}}",
     "close": "Zatvori projekat",
-    "unsavedMarker": "Nesačuvane izmene"
+    "unsavedMarker": "Nesačuvane izmene",
+    "sideTabs": "Klipovi i predlozi"
   },
   "history": {
     "rename": "promena naziva projekta",
@@ -245,6 +246,27 @@
     "lasts": "traje {{length}}",
     "new": "Novi klip",
     "newHelp": "Izaberi reči u transkriptu da napraviš još jedan klip"
+  },
+  "suggest": {
+    "tab": "Predlozi",
+    "help": "Rezzo čita transkript i predlaže delove koji bi mogli da budu klip sami za sebe, svaki sa naslovom. Sve radi na ovom računaru, ništa se nikud ne šalje.",
+    "start": "Predloži klipove",
+    "again": "Predloži ponovo",
+    "download": "Prvi put preuzima jezički model ({{size}} GB).",
+    "cpu": "Nije pronađena odgovarajuća grafička kartica, pa ovo radi procesor: oko 7 minuta po satu epizode.",
+    "cancel": "Otkaži",
+    "phase": {
+      "starting": "Pokrećem…",
+      "download": "Preuzimam jezički model: {{received}} / {{total}} MB",
+      "load": "Učitavam jezički model…",
+      "read": "Čitam epizodu, {{done}} od {{total}} delova",
+      "rank": "Ređam predloge…"
+    },
+    "none": "Ništa u ovoj epizodi se nije izdvojilo kao klip.",
+    "failed": "Predlozi nisu uspeli: {{detail}}",
+    "downloadFailed": "Jezički model nije mogao da se preuzme: {{detail}}",
+    "retry": "Pokušaj ponovo",
+    "show": "Izaberi ove reči u transkriptu"
   },
   "clipEditor": {
     "name": "Naziv klipa",

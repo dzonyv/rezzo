@@ -42,7 +42,8 @@
     "undoWhat": "Undo: {{what}}",
     "redoWhat": "Redo: {{what}}",
     "close": "Close project",
-    "unsavedMarker": "Unsaved changes"
+    "unsavedMarker": "Unsaved changes",
+    "sideTabs": "Clips and suggestions"
   },
   "history": {
     "rename": "rename project",
@@ -245,6 +246,27 @@
     "lasts": "{{length}} long",
     "new": "New clip",
     "newHelp": "Pick words in the transcript to make another clip"
+  },
+  "suggest": {
+    "tab": "Suggestions",
+    "help": "Rezzo reads the transcript and suggests stretches that would work as a clip on their own, each with a title. It all runs on this computer; nothing is sent anywhere.",
+    "start": "Suggest clips",
+    "again": "Suggest again",
+    "download": "The first time, it downloads a language model ({{size}} GB).",
+    "cpu": "No suitable graphics card was found, so the processor does this: about 7 minutes per hour of episode.",
+    "cancel": "Cancel",
+    "phase": {
+      "starting": "Starting…",
+      "download": "Downloading the language model: {{received}} / {{total}} MB",
+      "load": "Loading the language model…",
+      "read": "Reading the episode, part {{done}} of {{total}}",
+      "rank": "Putting the suggestions in order…"
+    },
+    "none": "Nothing in this episode stood out as a clip.",
+    "failed": "Couldn't suggest clips: {{detail}}",
+    "downloadFailed": "The language model couldn't be downloaded: {{detail}}",
+    "retry": "Try again",
+    "show": "Select these words in the transcript"
   },
   "clipEditor": {
     "name": "Clip name",

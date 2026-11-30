@@ -4112,6 +4112,89 @@ input.switch:checked::after {
   overflow: auto;
 }
 
+/* Clips and Suggestions, as two tabs over the column. */
+.side-tabs {
+  display: flex;
+  gap: 4px;
+  padding: 2px 0 8px;
+}
+
+.side-tabs [role='tab'] {
+  font-family: var(--font-display);
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-dim);
+  background: none;
+  border-radius: 999px;
+  padding: 5px 12px;
+}
+
+.side-tabs [role='tab'][aria-selected='true'] {
+  color: var(--text);
+  background: var(--surface-2);
+}
+
+/* Suggested clips, plainly for now: the button, the progress and a list, best first. */
+.suggestions {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 0 4px;
+  font-size: 12.5px;
+}
+
+.suggestions p {
+  margin: 0;
+}
+
+.suggestions .warning {
+  color: var(--warning);
+}
+
+.suggest-start,
+.suggest-progress {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.suggestion-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.suggestion-list button {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  width: 100%;
+  padding: 8px 10px;
+  border-radius: 12px;
+  background: var(--surface);
+  text-align: left;
+}
+
+.suggestion-list button:hover {
+  background: var(--surface-2);
+}
+
+.suggestion-list .title {
+  font-weight: 600;
+  color: var(--text);
+}
+
+.suggestion-list .meta {
+  color: var(--text-dim);
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+}
+
 .episode-clips .clip-list h2 {
   margin: 0;
   padding: 6px 4px 8px;

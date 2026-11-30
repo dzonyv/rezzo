@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ClipEditor } from '../clip/ClipEditor.tsx';
 import { useOpenClip } from '../clip/state.ts';
@@ -13,6 +13,7 @@ import { ClipList } from './ClipList.tsx';
 import { EpisodeStrip } from './EpisodeStrip.tsx';
 import { ReplacementsDialog } from './ReplacementsDialog.tsx';
 import { SourcePanel } from './SourcePanel.tsx';
+import { SuggestionsPanel } from './SuggestionsPanel.tsx';
 import { TranscribePanel } from './TranscribePanel.tsx';
 import { VoicesPanel } from './VoicesPanel.tsx';
 
@@ -30,6 +31,8 @@ export function Editor() {
   const undoLabel = useProject((s) => s.undoLabel);
   const redoLabel = useProject((s) => s.redoLabel);
   const openClip = useOpenClip();
+  // The right column's tab; kept while a clip is open, which hides the column.
+  const [sideTab, setSideTab] = useState<'clips' | 'suggestions'>('clips');
   const store = projectStore.getState();
   const clipOpen = openClip !== null && project?.source != null;
   // Until there is a transcript, the video is big and the transcription panel stands beside it.
@@ -115,7 +118,15 @@ export function Editor() {
         {transcript}
         {episode && (
           <aside className="episode-clips">
-            <ClipList />
+            <div className="side-tabs" role="tablist" aria-label={t('editor.sideTabs')}>
+              <button type="button" role="tab" aria-selected={sideTab === 'clips'} onClick={() => setSideTab('clips')}>
+                {t('clips.title')}
+              </button>
+              <button type="button" role="tab" aria-selected={sideTab === 'suggestions'} onClick={() => setSideTab('suggestions')}>
+                {t('suggest.tab')}
+              </button>
+            </div>
+            {sideTab === 'clips' ? <ClipList titled={false} /> : <SuggestionsPanel />}
           </aside>
         )}
       </section>

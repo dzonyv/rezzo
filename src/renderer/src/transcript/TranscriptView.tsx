@@ -21,7 +21,7 @@ import { isTypingTarget } from '../ui/focus.ts';
 import { acceptOffer, offerRule, openReplacements, useReplacements } from '../ui/replacements.ts';
 import { hitsStore } from './hits.ts';
 import { buildIndex, search, type Match } from './search.ts';
-import { clearSelection, enterWord, pressWord, release, selectedRange, useSelection } from './selection.ts';
+import { clearSelection, enterWord, pressWord, release, selectedRange, selectionStore, useSelection } from './selection.ts';
 import { startEditing, stopEditing, useEditing, type Finish } from './editing.ts';
 import { listeningStore, playAround, seekPaused, useListening } from './listening.ts';
 import { WordEditor } from './WordEditor.tsx';
@@ -41,7 +41,7 @@ export function TranscriptView({ transcript, source }: { transcript: Transcript;
   const anchor = useSelection((s) => s.anchor);
   const focus = useSelection((s) => s.focus);
   const dragging = useSelection((s) => s.dragging);
-  const selection = useMemo(() => selectedRange({ anchor, focus, dragging: false, moved: false }), [anchor, focus]);
+  const selection = useMemo(() => selectedRange({ anchor, focus }), [anchor, focus]);
   const pressedAt = useRef(0);
 
   const [query, setQuery] = useState('');
@@ -136,6 +136,15 @@ export function TranscriptView({ transcript, source }: { transcript: Transcript;
     shownForEdit.current = null;
     if (next >= 0 && next < length) startEditing(next);
   };
+
+  // Words selected from elsewhere (a suggested clip) are brought into view.
+  const reveal = useSelection((s) => s.reveal);
+  useEffect(() => {
+    const at = selectionStore.getState().anchor;
+    if (reveal > 0 && at !== null && flat.words[at]) virtualizer.scrollToIndex(flat.words[at].segment, { align: 'center' });
+    // Only when asked to: the words changing under the selection don't move the view.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [reveal, virtualizer]);
 
   // Bring the current search result into view.
   const currentMatch = matches[current];
