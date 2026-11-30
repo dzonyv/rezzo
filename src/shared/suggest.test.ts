@@ -9,9 +9,12 @@ import {
   picksOf,
   rankedOrder,
   rankSchema,
+  sameMoment,
+  shownSuggestions,
   sentencesOf,
   suggestionsOf,
   voicedWords,
+  voicesIn,
   WINDOW_SCHEMA,
   WINDOW_SECONDS,
   windowsOf,
@@ -201,12 +204,46 @@ describe('ranking', () => {
     expect(limitFor(60)).toBe(1);
   });
 
-  it('numbers the best first', () => {
-    const titled = picks.map((p, i) => ({ ...p, title: `p${i}` }));
-    expect(suggestionsOf(titled, [2, 0, 1, 3], 2)).toEqual([
-      { start: 200, end: 30, title: 'p2', rank: 1 },
+  it('numbers every pick, the best first', () => {
+    const titled = picks.map((p, i) => ({ ...p, end: p.start + 30, title: `p${i}` }));
+    expect(suggestionsOf(titled, [2, 0, 1, 3])).toEqual([
+      { start: 200, end: 230, title: 'p2', rank: 1 },
       { start: 0, end: 30, title: 'p0', rank: 2 },
+      { start: 100, end: 130, title: 'p1', rank: 3 },
+      { start: 300, end: 330, title: 'p3', rank: 4 },
     ]);
+  });
+});
+
+describe('the list', () => {
+  const s = (start: number, end: number, rank: number) => ({ start, end, title: `s${rank}`, rank });
+  const all = [s(100, 160, 1), s(0, 40, 2), s(300, 330, 3), s(500, 560, 4)];
+
+  it('counts a moment found again at other edges as the same', () => {
+    expect(sameMoment({ start: 100, end: 160 }, { start: 110, end: 170 })).toBe(true);
+    expect(sameMoment({ start: 100, end: 160 }, { start: 150, end: 200 })).toBe(false);
+    expect(sameMoment({ start: 100, end: 160 }, { start: 160, end: 200 })).toBe(false);
+    // A short clip made from inside a long suggestion is that moment.
+    expect(sameMoment({ start: 100, end: 190 }, { start: 120, end: 140 })).toBe(true);
+  });
+
+  it('leaves out what was dismissed or made, and brings up the next', () => {
+    const hidden = [{ start: 105, end: 165 }, { start: 300, end: 320 }];
+    expect(shownSuggestions(all, hidden, 2).map((x) => x.title)).toEqual(['s2', 's4']);
+    expect(shownSuggestions(all, [], 3).map((x) => x.title)).toEqual(['s1', 's2', 's3']);
+  });
+
+  it('names who talks in a suggestion, most first', () => {
+    const turns = [
+      { start: 0, end: 50, voice: 0 },
+      { start: 50, end: 51.5, voice: 2 },
+      { start: 51.5, end: 70, voice: 1 },
+    ];
+    // Voice 2 talks 1.5 s of 30: under 2 s and under a tenth.
+    expect(voicesIn({ start: 40, end: 70 }, turns)).toEqual([1, 0]);
+    // In a 10 s stretch, a second is a tenth.
+    expect(voicesIn({ start: 45, end: 55 }, turns)).toEqual([0, 1, 2]);
+    expect(voicesIn({ start: 80, end: 90 }, turns)).toEqual([]);
   });
 });
 

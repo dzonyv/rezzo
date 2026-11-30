@@ -7,7 +7,7 @@
  * way voices.v1.json is. One job at a time: a new one cancels the old.
  */
 import type { WebContents } from 'electron';
-import { createHash } from 'node:crypto';
+import { createHash, randomInt } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { z } from 'zod';
@@ -83,18 +83,20 @@ const requestSchema = z.object({
   transcript: transcriptSchema,
   /** The voices' turns with the user's corrections, or null before they're known. */
   turns: z.array(voiceTurnSchema).nullable(),
+  /** Read the episode again even if the cache has suggestions for it, for different ones. */
+  fresh: z.boolean().optional(),
 });
 
 /** The request's words with their voices, and the key their suggestions are kept under. */
 function inputsOf(request: unknown) {
-  const { projectId, source, transcript, turns } = requestSchema.parse(request);
+  const { projectId, source, transcript, turns, fresh = false } = requestSchema.parse(request);
   const words = voicedWords(
     transcript.segments.flatMap((s) => s.words),
     turns,
   );
   const key = createHash('sha256').update(keySource(words, modelKey())).digest('hex');
   const file = path.join(cacheDir(), source.fingerprint, `suggestions.v${SUGGESTIONS_VERSION}.json`);
-  return { projectId, source, words, key, file };
+  return { projectId, words, key, file, fresh };
 }
 
 async function readCache(file: string): Promise<CachedSuggestions | null> {
@@ -139,9 +141,11 @@ export function stopSuggestServer(): void {
 }
 
 export async function startSuggest(sender: WebContents, request: unknown): Promise<SuggestResult> {
-  const { projectId, source, words, key, file } = inputsOf(request);
+  const { projectId, words, key, file, fresh } = inputsOf(request);
   const cached = await readCache(file);
-  if (cached?.key === key) return { ok: true, suggestions: cached.suggestions };
+  if (cached?.key === key && !fresh) return { ok: true, suggestions: cached.suggestions };
+  // The same seed gives the same answers; asking again on purpose is asking for others.
+  const seed = fresh ? 1 + randomInt(1 << 30) : 1;
 
   running?.abort();
   const abort = new AbortController();
@@ -158,7 +162,7 @@ export async function startSuggest(sender: WebContents, request: unknown): Promi
     await installTools(await missingTools(build), send, abort.signal);
     let pid: number | undefined;
     try {
-      return await callWorker('suggest', [{ llamaDir: llamaDir(build), modelFile: modelFile(), words, duration: source.duration }], {
+      return await callWorker('suggest', [{ llamaDir: llamaDir(build), modelFile: modelFile(), words, seed }], {
         signal: abort.signal,
         onProgress: (p) => {
           const progress = p as SuggestWorkerProgress;

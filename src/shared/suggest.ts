@@ -279,9 +279,44 @@ export const suggestionSchema = z.object({
 });
 export type Suggestion = z.infer<typeof suggestionSchema>;
 
-/** The best `limit` picks as suggestions, best first. */
-export function suggestionsOf(picks: readonly Candidate[], order: readonly number[], limit: number): Suggestion[] {
-  return order.slice(0, limit).map((i, r) => ({ start: picks[i]!.start, end: picks[i]!.end, title: picks[i]!.title, rank: r + 1 }));
+/**
+ * Every pick as a suggestion, best first. All of them are kept: the list
+ * shows the best `limitFor()` of those the user hasn't dismissed or made a
+ * clip of, so dismissing one brings up the next.
+ */
+export function suggestionsOf(picks: readonly Candidate[], order: readonly number[]): Suggestion[] {
+  return order.map((i, r) => ({ start: picks[i]!.start, end: picks[i]!.end, title: picks[i]!.title, rank: r + 1 }));
+}
+
+interface Range {
+  start: number;
+  end: number;
+}
+
+/** Whether two stretches are the same moment: at least half of the shorter one is in the other. */
+export function sameMoment(a: Range, b: Range): boolean {
+  const shared = Math.min(a.end, b.end) - Math.max(a.start, b.start);
+  return shared > 0 && shared >= 0.5 * Math.min(a.end - a.start, b.end - b.start);
+}
+
+/**
+ * The suggestions to show, best first: at most `limit`, leaving out the
+ * moments in `hidden` (dismissed ones, and clips already made). A new run
+ * finds a moment at slightly different edges, so it's matched by overlap.
+ */
+export function shownSuggestions(all: readonly Suggestion[], hidden: readonly Range[], limit: number): Suggestion[] {
+  return all.filter((s) => !hidden.some((h) => sameMoment(s, h))).slice(0, limit);
+}
+
+/** Who talks in a suggestion, most first: anyone with at least 2 s, or a tenth of it. */
+export function voicesIn(range: Range, turns: readonly VoiceTurn[]): number[] {
+  const time = new Map<number, number>();
+  for (const t of turns) {
+    const inside = Math.min(t.end, range.end) - Math.max(t.start, range.start);
+    if (inside > 0) time.set(t.voice, (time.get(t.voice) ?? 0) + inside);
+  }
+  const enough = Math.min(2, 0.1 * (range.end - range.start));
+  return [...time].filter(([, s]) => s >= enough).sort((a, b) => b[1] - a[1]).map(([v]) => v);
 }
 
 /**
