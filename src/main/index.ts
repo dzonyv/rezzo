@@ -20,6 +20,7 @@ import { getSettings, updateSettings } from './settings.ts';
 import { cancelTranscription, startTranscription, transcriptionStatus } from './transcription.ts';
 import { analysisModels, loadAnalysis, saveAnalysis } from './analysis.ts';
 import { cancelVoices, startVoices } from './voices.ts';
+import { cachedSuggestions, cancelSuggest, startSuggest, stopSuggestServer, suggestStatus } from './suggest.ts';
 import { dismissVersion, newVersion } from './updates.ts';
 import { stopWorker } from './worker-host.ts';
 import { errorText, log, logStart, revealLog } from './log.ts';
@@ -105,6 +106,11 @@ function registerHandlers(): void {
 
   handle('voices:start', ({ window }, request) => startVoices(window.webContents, request));
   handle('voices:cancel', () => cancelVoices());
+
+  handle('suggest:status', () => suggestStatus());
+  handle('suggest:cached', (_ctx, request) => cachedSuggestions(request));
+  handle('suggest:start', ({ window }, request) => startSuggest(window.webContents, request));
+  handle('suggest:cancel', () => cancelSuggest());
 
   handle('clip:prepare', ({ window }, source, range) => prepareClip(window.webContents, source, range));
   handle('clip:cancel', ({ window }) => cancelPrepare(window.webContents));
@@ -215,4 +221,8 @@ app.whenReady().then(() => {
 });
 
 app.on('window-all-closed', () => app.quit());
-app.on('will-quit', () => stopWorker());
+app.on('will-quit', () => {
+  // Before the worker goes: it can't stop the language model's server once it's killed.
+  stopSuggestServer();
+  stopWorker();
+});

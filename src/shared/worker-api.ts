@@ -9,6 +9,7 @@ import type { Loudness } from './loudness.ts';
 import type { LottieInfo } from './lottie.ts';
 import type { FrameRate } from './frames.ts';
 import type { Source, Transcript, TranscriptLanguage } from './project.ts';
+import type { Suggestion, VoicedWord } from './suggest.ts';
 import type { EpisodeVoices, SpeakerCount, Span } from './voices.ts';
 
 /** What ffprobe tells us about a file; the rest of `Source` is added by the caller. */
@@ -37,6 +38,16 @@ export interface VoicesRequest {
   /** sherpa-onnx's Node addon and the speaker embedding model. */
   addonFile: string;
   modelFile: string;
+}
+
+export interface SuggestRequest {
+  /** The folder llama.cpp was unpacked into, with llama-server.exe. */
+  llamaDir: string;
+  modelFile: string;
+  /** The transcript's words with their voices (shared/suggest.ts voicedWords). */
+  words: VoicedWord[];
+  /** The episode's length in seconds, for how many suggestions to keep. */
+  duration: number;
 }
 
 /** One stretch of the source to convert into a working file. */
@@ -142,6 +153,19 @@ export type TranscribeProgress =
   | { phase: 'download'; received: number; total: number }
   | { phase: 'audio' | 'transcribe'; fraction: number };
 
+/**
+ * Where suggesting clips is: downloads come first when tools are missing,
+ * then loading the model, reading the episode a window at a time, and
+ * putting the picks in order.
+ */
+export type SuggestProgress =
+  | { phase: 'download'; received: number; total: number }
+  | { phase: 'load' | 'rank' }
+  | { phase: 'read'; done: number; total: number };
+
+/** What the suggest job reports to main: its progress, and the llama-server it started, which main doesn't pass on. */
+export type SuggestWorkerProgress = SuggestProgress | { phase: 'server'; pid: number };
+
 /** Where telling voices apart is: the audio comes first if the cache lost it. */
 export type VoicesProgress = { phase: 'audio' | 'voices'; fraction: number };
 
@@ -162,6 +186,10 @@ export interface WorkerMethods {
   transcribe(request: TranscribeRequest): Transcript;
   /** Reports VoicesProgress. Fails with code "voices-failed" or "cancelled". */
   diarize(request: VoicesRequest): EpisodeVoices;
+  /** Reports SuggestWorkerProgress. Fails with code "llama-wont-start", "llama-failed" or "cancelled". */
+  suggest(request: SuggestRequest): Suggestion[];
+  /** The devices the llama.cpp build in `llamaDir` can use, as it names them; none when it won't start. */
+  llamaDevices(llamaDir: string): string[];
   /** Writes a 480p H.264 copy of the source to `out` unless it exists; reports 0..1. */
   makePreview(request: { sourcePath: string; duration: number; out: string }): void;
   /** Writes one frame of the source at `time` to `out` as a JPEG at most `height` tall, unless it exists. */

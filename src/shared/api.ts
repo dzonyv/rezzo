@@ -14,9 +14,10 @@ import type { CustomFont } from './fonts.ts';
 import type { FrameRate } from './frames.ts';
 import type { Clip, Project, ProjectFormatError, Source, Transcript } from './project.ts';
 import type { Settings } from './settings.ts';
+import type { Suggestion } from './suggest.ts';
 import type { NewVersion } from './updates.ts';
-import type { EpisodeVoices, SpeakerCount } from './voices.ts';
-import type { Encoder, ThumbnailSize, TranscribeProgress, VoicesProgress } from './worker-api.ts';
+import type { EpisodeVoices, SpeakerCount, VoiceTurn } from './voices.ts';
+import type { Encoder, SuggestProgress, ThumbnailSize, TranscribeProgress, VoicesProgress } from './worker-api.ts';
 
 export type OpenResult =
   | { ok: true; path: string; project: Project }
@@ -47,6 +48,30 @@ export type VoicesResult =
   | { ok: true; voices: EpisodeVoices }
   | { ok: false; error: 'cancelled' | 'no-audio' }
   | { ok: false; error: 'failed'; detail: string };
+
+export interface SuggestStatus {
+  /** Where the language model will run: a GPU through Vulkan, or the processor (several times slower). */
+  device: 'gpu' | 'cpu';
+  /** Bytes still to download before the first suggestions; 0 once installed. */
+  downloadBytes: number;
+}
+
+/** What the renderer sends to have the episode's clips suggested. */
+export interface SuggestRequest {
+  projectId: string;
+  source: Source;
+  transcript: Transcript;
+  /** The voices' turns with the user's corrections; null before they're known. */
+  turns: VoiceTurn[] | null;
+}
+
+export type SuggestResult =
+  | { ok: true; suggestions: Suggestion[] }
+  | { ok: false; error: 'cancelled' }
+  | { ok: false; error: 'download-failed' | 'failed'; detail: string };
+
+/** The suggestions in the episode's cache; `stale` when the words or voices have changed since. Null when there are none. */
+export type CachedSuggestionsResult = { suggestions: Suggestion[]; stale: boolean } | null;
 
 /** A clip's working file: where to load it from and the stretch of the source it holds. */
 export type PrepareResult =
@@ -199,6 +224,17 @@ export interface InvokeApi {
   'voices:start': (request: { projectId: string; source: Source; transcript: Transcript; count: SpeakerCount }) => VoicesResult;
   'voices:cancel': () => void;
 
+  'suggest:status': () => SuggestStatus;
+  /** The suggestions made before for this episode, if any; never starts anything. */
+  'suggest:cached': (request: SuggestRequest) => CachedSuggestionsResult;
+  /**
+   * Suggests clips from the transcript (or finds them in the cache), after
+   * downloading what's missing; progress comes as suggest:progress events.
+   * A newer call cancels an older one.
+   */
+  'suggest:start': (request: SuggestRequest) => SuggestResult;
+  'suggest:cancel': () => void;
+
   /**
    * Makes (or finds in the cache) a working file holding this range of the
    * source; progress as clip:prepare-progress. A newer call from the same
@@ -298,6 +334,7 @@ export interface EventApi {
   'app:close-requested': null;
   'transcribe:progress': { projectId: string; progress: TranscribeProgress };
   'voices:progress': { projectId: string; progress: VoicesProgress };
+  'suggest:progress': { projectId: string; progress: SuggestProgress };
   'episode:preview-progress': { fingerprint: string; fraction: number };
   'clip:prepare-progress': { fraction: number };
   'overlay:prepare-progress': { requestId: string; fraction: number };
@@ -333,6 +370,10 @@ export const INVOKE_CHANNELS = {
   'transcribe:cancel': true,
   'voices:start': true,
   'voices:cancel': true,
+  'suggest:status': true,
+  'suggest:cached': true,
+  'suggest:start': true,
+  'suggest:cancel': true,
   'clip:prepare': true,
   'clip:cancel': true,
   'overlay:prepare': true,
@@ -372,6 +413,7 @@ export const EVENT_CHANNELS = {
   'app:close-requested': true,
   'transcribe:progress': true,
   'voices:progress': true,
+  'suggest:progress': true,
   'episode:preview-progress': true,
   'clip:prepare-progress': true,
   'overlay:prepare-progress': true,
