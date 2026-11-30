@@ -642,6 +642,41 @@ Word times can't find pauses. A quarter to a third of each clip looks like a gap
 
 The decoder has to start again from a keyframe at each cut, up to 14 frames before the one it needs. On the GTX 1660, with a 720p test clip playing over two cuts, the picture stood still for 32 and 42 ms: about one frame. That can't be seen, so playback jumps and doesn't need to decode through short cuts. The sound doesn't wait, since it's scheduled ahead.
 
+### Suggesting clips (2026-11-30)
+
+The question: can a local language model read an episode's transcript and point at the stretches that would work as clips, fast enough, on this machine, without Python and with a model we're allowed to hand out? Scripts are in `suggest/`.
+
+**Material.** No openly licensed Serbian podcast long enough was to be found, so this uses the Serbian parliament instead: ParlaSpeech-RS 1.0 (CC BY 4.0), sentence-sized pieces of the parliament's recordings with the speaker's name. `suggest/parla.ts` puts one session's pieces back in order with 1 s between them (sentences over 30 s are missing from the dataset), 62 minutes and 12 speakers, then transcribes it the way the app does (turbo q5_0, DTW, `sr`): 6521 words. Voices come from the dataset's speaker names, so they're better than the app's would be. It's questions to the government and a debate on three finance laws: drier than a podcast, with a few sharp moments.
+
+**Reference.** I read the whole transcript and marked 15 stretches that would stand alone as a clip (a hook, makes sense without the rest, ends on a finished thought), 30–73 s each. A pick counts as a hit when at least half of the shorter of the two overlaps. This is one person's taste on one session, so the numbers below tell the methods apart, not how good the app will be.
+
+**How the model is asked** (`suggest/ask.ts`). llama.cpp b12847's `llama-server`, started by the script. The transcript is cut into sentences (at . ? !, a change of voice, a 1.5 s pause or 45 words) and sent in windows of 8 minutes with 1 minute of overlap, one line per sentence: `[n] (voice letter) text`. The answer is held to a JSON schema (llama.cpp turns it into a grammar): up to 3 clips per window, first and last sentence, a title in the transcript's language, a reason and a score. Overlapping picks keep the higher score; the app would show the 10 best.
+
+| Model (all Apache-2.0) | Download | Top 10 that hit | Minutes per hour of episode | Read / write, tokens per second |
+|---|---|---|---|---|
+| no model: voice changes, ? and !, speech rate, loudness | 0 | 1 | under 1 s | |
+| random 45 s stretches (average) | 0 | 2.2 | | |
+| Qwen3.5 4B Q4_K_M | 2.7 GB | 6, 7 (3 on CUDA) | 1.3 | 604 / 47 |
+| Gemma 4 E4B Q4_K_M | 5.0 GB | 6, 5 (5 on CUDA) | 1.2 | 937 / 44 |
+| Qwen3.5 9B Q4_K_M | 5.7 GB | 8, 7 | 4.1 | 215 / 14 |
+| Gemma 4 12B Q4_K_M | 7.1 GB | 7 | 7.2 | 132 / 7 |
+| Gemma 4 26B-A4B IQ4_XS (MoE) | 13.6 GB | 7, 8 | 4.0 | 158 / 17 |
+
+Vulkan build unless it says CUDA; the two numbers are a run without and one with sentence times in the prompt. Loading the model takes 3–18 s more.
+
+What the numbers show:
+
+1. **A model finds what heuristics can't.** Every model hits 5–8 of its top 10, against 2.2 for random picks. The heuristics do worse than chance: on this footage voice changes and question marks mostly mark procedure (the chair calling the next speaker).
+2. **Two tiers.** The 4B models hit 5–7 in about 1.3 minutes per hour of episode; the 9B and the 26B MoE hit 7–8 in about 4 minutes. The 12B is no better and slower: it doesn't fit in 6 GB, and neither does the 9B, but the 9B is smaller, so less of it runs on the CPU. Runs of the same model differ by 1–2 hits, so within a tier the order means nothing.
+3. **Vulkan is faster than CUDA here.** For both small models the CUDA build read the prompt 2.5× slower (368 against 937 tokens per second for E4B) and took longer per hour. The Vulkan build is also 39 MB zipped against 372 MB plus 391 MB of NVIDIA runtime, runs on AMD and Intel cards, and carries no NVIDIA licence.
+4. **The answer always parses.** With the schema, every window of every run gave valid JSON, and no pick pointed outside its window.
+5. **Models don't keep to the length.** Asked for 20–90 s, they return anything from 12 s to over 4 minutes; showing each sentence's start time didn't help (median length went up). Length has to be fixed after the model, in code. Keeping the first 90 s of a long pick and dropping the short ones changed hits by at most one.
+6. **Every window gets 3 picks.** The models never said a window had nothing good. Their scores are 8–10 almost everywhere, so they barely rank across windows either.
+7. **Titles are good Serbian.** No Cyrillic, diacritics right. Of 30 titles from the 4B, E4B and 9B runs, I'd call one off in form ("virtualni" for "virtuelni") and two or three wrong in meaning (for example "Niko nije potpisao izveštaje banaka" for a speaker saying no auditor who signed them has been held to account). The 12B and 26B Gemma titles read the most natural. A title becomes the clip's name, which the user can change.
+8. **Without a GPU it's slower but usable.** The CPU build (25 MB) on the Ryzen 7 5700X took 6.7 minutes per hour of episode with Qwen3.5 4B and 10.3 with Gemma E4B.
+
+Not measured: a real podcast (the ParlaSpeech session is the only long open BCS speech I found), how users judge the picks, and cards other than the GTX 1660.
+
 ## Later check: one language setting for everything (2026-11-15)
 
 The question: can the app drop the sr/hr/bs picker and always use `sr`? The worry was that `sr` might rewrite ijekavian speech as ekavian. No new transcriptions; this compares the Phase 0 runs of large-v3-turbo q5_0, the model the app uses, word by word between `sr` and `hr`/`bs` on the same clip.

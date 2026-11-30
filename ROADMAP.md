@@ -59,8 +59,20 @@ Built in three parts: 4a (clip analysis: voices, camera cuts, people), 4b (who t
 - Sound, before the first release: sound effects (a click, a camera shutter, a whoosh…) and music as audio layers on the clip timeline, with volume and fades. A small library of freely licensed effects comes with the app, and your own files work too. Loudness evened out, sounds that go with a layer's entrance or exit, and music that gets quieter while someone talks. ✓
 - Fixes from the audit of 2026-11-08, before the first release (details below). ✓ Some smaller items are still open, listed below under "Also from the audit".
 - Thumbnails: a cover picture for each clip, with a title, effects and the speaker cut out in front (details below). ✓
-- AI suggestions for interesting moments.
+- AI suggestions for interesting moments (details below).
 - macOS and Linux.
+
+## Suggested clips
+
+Rezzo reads the episode's transcript and proposes stretches that would stand alone as a clip, each with a short title. A suggestion is one click from a clip: it selects those words in the transcript, and Make clip makes it, with the title as its name. Nothing is made without the user's click. The spike is in [spikes/REPORT.md](spikes/REPORT.md) under "Suggesting clips".
+
+- **A local model, nothing in the cloud.** Qwen3.5 4B (Q4_K_M, 2.7 GB, Apache-2.0) through llama.cpp's `llama-server`, downloaded the first time it's used, like whisper.cpp, and pinned in `tools.json`. The Vulkan build of llama.cpp (39 MB, MIT) was faster than the CUDA one on the GTX 1660 and works on any recent GPU; with no usable GPU the CPU build runs it, at about 7 minutes per hour of episode instead of 1.5.
+- **How it asks.** Sentences from the words and voices, in windows of 8 minutes with a minute of overlap, answered into a JSON schema: up to 3 clips per window with the first and last sentence and a title.
+- **Code does the rest.** The models ignore the requested length and score nearly everything 8 to 10, so code fits each pick to 15–90 s on sentence edges (a long one keeps its opening), drops overlaps, ranks with a second short call on the titles, and shows at most 10 per hour of episode.
+- **Where it shows.** The episode screen's right column gets Clips and Suggestions tabs. A card has the title, start, length and voices, Make clip and a dismiss button; clicking it selects the words in the transcript. Dashed marks on the episode strip. If the transcript or the voices change afterwards, a line offers to suggest again.
+- **What's kept.** Suggestions live in the episode's cache, like voices. The project keeps only the clips made and the suggestions dismissed, so those don't come back.
+
+Two pull requests: the engine first (download, worker job, cache, a plain list to try it, an end-to-end test with a tiny model), then the look (cards, selection, strip marks, dismissing, the stale warning, the first-run card).
 
 ## Thumbnails
 
