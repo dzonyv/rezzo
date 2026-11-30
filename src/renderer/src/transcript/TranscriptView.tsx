@@ -14,6 +14,7 @@ import { ruleFor } from '../../../shared/replacements.ts';
 import { wordsOfText } from '../../../shared/transcript-edit.ts';
 import { useProject } from '../project/store.ts';
 import { useHeardVoices } from '../project/voices.ts';
+import { dismissSuggestion, isSuggestionSelection, makeSuggestionClip, useSuggestions } from '../project/suggestions.ts';
 import { voiceColor, voiceLabel } from '../voice-colors.ts';
 import { voiceAt } from '../../../shared/voices.ts';
 import { confirmWord, editWord, joinWords } from '../project/transcript.ts';
@@ -409,6 +410,26 @@ function SelectionBar({ words, source }: { words: FlatWord[]; source: Source }) 
     fn();
     clearSelection();
   };
+  const focus = useSuggestions((s) => s.focus);
+  // The words of a suggestion, picked from its card or mark: dismiss it, or make it with its title.
+  if (!open && isSuggestionSelection(focus, words)) {
+    const suggestion = focus;
+    return (
+      <div className="selection-bar">
+        <span>{t('suggest.selected', { duration: formatDuration(range.end - range.start) })}</span>
+        <div className="spacer" />
+        <button type="button" onClick={done(() => dismissSuggestion(suggestion))}>
+          {t('suggest.dismissShort')}
+        </button>
+        <button type="button" className="primary" disabled={!fits} onClick={done(() => makeSuggestionClip(suggestion))}>
+          {t('clips.create')}
+        </button>
+        <button type="button" onClick={clearSelection}>
+          {t('clips.clearSelection')}
+        </button>
+      </div>
+    );
+  }
   return (
     <div className="selection-bar">
       <span>{t('clips.selected', { count: words.length, duration: formatDuration(range.end - range.start) })}</span>
