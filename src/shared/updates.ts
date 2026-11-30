@@ -78,3 +78,20 @@ export const updateStateSchema = z.object({
 });
 export type UpdateState = z.infer<typeof updateStateSchema>;
 export const EMPTY_UPDATE_STATE: UpdateState = { checkedAt: null, latest: null, dismissed: null };
+
+/**
+ * Getting a newer version from inside the app (main/install.ts):
+ * 'unavailable' when run from source, where there's no installer to update.
+ */
+export type InstallState =
+  | { phase: 'unavailable' }
+  | { phase: 'idle' }
+  | { phase: 'downloading'; version: string; transferred: number; total: number; bytesPerSecond: number }
+  | { phase: 'ready'; version: string }
+  | { phase: 'failed'; version: string };
+
+/** Seconds left at the current speed, or null while that isn't known yet. */
+export function secondsLeft(state: Extract<InstallState, { phase: 'downloading' }>): number | null {
+  if (state.total <= 0 || state.bytesPerSecond <= 0) return null;
+  return Math.max(0, (state.total - state.transferred) / state.bytesPerSecond);
+}

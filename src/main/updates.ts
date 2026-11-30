@@ -1,8 +1,8 @@
 /**
  * Asks GitHub whether a newer Rezzo is out, once a day at most and only
- * when the user said yes to it on the home screen. Nothing is downloaded:
- * the home screen links to the release page. A check that fails (offline,
- * GitHub down, rate limit) only leaves a line in the log.
+ * when the user said yes to it on the home screen. Nothing is downloaded
+ * here: the home screen offers to (main/install.ts). A check that fails
+ * (offline, GitHub down, rate limit) only leaves a line in the log.
  */
 import { app, net } from 'electron';
 import { readFile } from 'node:fs/promises';

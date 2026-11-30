@@ -20,6 +20,7 @@ import { getSettings, updateSettings } from './settings.ts';
 import { cancelTranscription, startTranscription, transcriptionStatus } from './transcription.ts';
 import { analysisModels, loadAnalysis, saveAnalysis } from './analysis.ts';
 import { cancelVoices, startVoices } from './voices.ts';
+import { cancelDownload, installNow, installState, startDownload } from './install.ts';
 import { dismissVersion, newVersion } from './updates.ts';
 import { stopWorker } from './worker-host.ts';
 import { errorText, log, logStart, revealLog } from './log.ts';
@@ -126,6 +127,14 @@ function registerHandlers(): void {
   handle('app:log-folder', () => revealLog());
   handle('app:new-version', () => newVersion());
   handle('app:dismiss-version', (_ctx, version) => dismissVersion(version));
+  handle('update:state', () => installState());
+  handle('update:download', () => void startDownload());
+  handle('update:cancel', () => cancelDownload());
+  handle('update:install', ({ window }) => {
+    // Pressed on the home screen, where nothing is left unsaved: the window closes without asking.
+    closeApproved.add(window);
+    return installNow();
+  });
   handle('storage:usage', () => storageUsage());
   handle('storage:clear', (_ctx, what) => clearStorage(what));
   handle('storage:reveal', () => revealStorage());

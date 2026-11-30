@@ -53,6 +53,12 @@ jobs:
         run: |
           installer="Rezzo-Setup-$VERSION.exe"
           (cd release && sha256sum "$installer" | sed 's/ \*/  /' > SHA256SUMS.txt)
+          # What the app updates itself from (src/main/install.ts): latest.yml names the installer and
+          # its sha512, and the .blockmap lets the next version download only the blocks that changed.
+          files=("release/$installer" "release/$installer.blockmap" release/latest.yml release/SHA256SUMS.txt)
+          for file in "${files[@]}"; do
+            [ -f "$file" ] || { echo "::error::$file is missing"; exit 1; }
+          done
           # The list, not `gh release view`: a draft isn't attached to its tag yet.
           draft=$(gh release list --limit 1000 --json tagName,isDraft --jq "[.[] | select(.tagName == \"$GITHUB_REF_NAME\")][0].isDraft // empty")
           if [ "$draft" = "false" ]; then
@@ -60,12 +66,12 @@ jobs:
             exit 1
           elif [ "$draft" = "true" ]; then
             # A rerun: replace the files, keep whatever was written in the draft by hand.
-            gh release upload "$GITHUB_REF_NAME" "release/$installer" release/SHA256SUMS.txt --clobber
+            gh release upload "$GITHUB_REF_NAME" "${files[@]}" --clobber
           else
             # Once the installer is code-signed, the text stops telling people what to do about SmartScreen.
             signature=$(powershell -NoProfile -Command "(Get-AuthenticodeSignature 'release/$installer').Status")
             signed=$([ "$(echo "$signature" | tr -d '\r')" = "Valid" ] && echo --signed || true)
             node scripts/release-notes.mts "$VERSION" "$installer" $signed > release/notes.md
-            gh release create "$GITHUB_REF_NAME" "release/$installer" release/SHA256SUMS.txt \
+            gh release create "$GITHUB_REF_NAME" "${files[@]}" \
               --draft --verify-tag --title "Rezzo $VERSION" --notes-file release/notes.md
           fi
