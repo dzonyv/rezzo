@@ -20,6 +20,7 @@ import { getSettings, updateSettings } from './settings.ts';
 import { cancelTranscription, startTranscription, transcriptionStatus } from './transcription.ts';
 import { analysisModels, loadAnalysis, saveAnalysis } from './analysis.ts';
 import { cancelVoices, startVoices } from './voices.ts';
+import { dismissVersion, newVersion } from './updates.ts';
 import { stopWorker } from './worker-host.ts';
 import { errorText, log, logStart, revealLog } from './log.ts';
 import { projectSchema } from '../shared/project.ts';
@@ -123,6 +124,8 @@ function registerHandlers(): void {
 
   handle('app:licenses', () => openLicenses());
   handle('app:log-folder', () => revealLog());
+  handle('app:new-version', () => newVersion());
+  handle('app:dismiss-version', (_ctx, version) => dismissVersion(version));
   handle('storage:usage', () => storageUsage());
   handle('storage:clear', (_ctx, what) => clearStorage(what));
   handle('storage:reveal', () => revealStorage());
@@ -207,6 +210,8 @@ app.whenReady().then(() => {
   handleMediaProtocol();
   registerHandlers();
   createWindow();
+  // Started here so the answer is usually in by the time the home screen asks; it never throws.
+  void newVersion();
 });
 
 app.on('window-all-closed', () => app.quit());

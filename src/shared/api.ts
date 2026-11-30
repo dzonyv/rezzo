@@ -14,6 +14,7 @@ import type { CustomFont } from './fonts.ts';
 import type { FrameRate } from './frames.ts';
 import type { Clip, Project, ProjectFormatError, Source, Transcript } from './project.ts';
 import type { Settings } from './settings.ts';
+import type { NewVersion } from './updates.ts';
 import type { EpisodeVoices, SpeakerCount } from './voices.ts';
 import type { Encoder, ThumbnailSize, TranscribeProgress, VoicesProgress } from './worker-api.ts';
 
@@ -245,6 +246,10 @@ export interface InvokeApi {
   'app:licenses': () => void;
   /** Opens the folder with the log of what went wrong (main/log.ts), for a bug report. */
   'app:log-folder': () => void;
+  /** A newer version on GitHub to tell the user about, or null (main/updates.ts). */
+  'app:new-version': () => NewVersion | null;
+  /** The user closed the notice about this version. */
+  'app:dismiss-version': (version: string) => void;
 
   /** How much disk the cache and downloaded tools take. */
   'storage:usage': () => StorageUsage;
@@ -343,6 +348,8 @@ export const INVOKE_CHANNELS = {
   'cover:reveal': true,
   'app:licenses': true,
   'app:log-folder': true,
+  'app:new-version': true,
+  'app:dismiss-version': true,
   'storage:usage': true,
   'storage:clear': true,
   'storage:reveal': true,

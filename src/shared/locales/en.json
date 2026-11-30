@@ -21,6 +21,18 @@
     "logHelp": "Opens the folder with the log of what went wrong. Attach rezzo.log when you report a problem.",
     "licenses": "Licenses"
   },
+  "updates": {
+    "question": "Tell you when a new version is out?",
+    "questionText": "Once a day, when it starts, Rezzo would ask GitHub which version is the newest. Your projects and videos stay on your computer.",
+    "yes": "Yes, tell me",
+    "no": "No",
+    "title": "Rezzo <v>{{version}}</v> is out",
+    "text": "You have {{current}}. The installer and what's new are on GitHub.",
+    "open": "Open on GitHub",
+    "setting": "Tell me about new versions",
+    "on": "Yes",
+    "off": "No"
+  },
   "editor": {
     "projectName": "Project name",
     "save": "Save",

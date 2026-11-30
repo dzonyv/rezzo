@@ -21,6 +21,18 @@
     "logHelp": "Otvara folder sa logom onoga što nije pošlo kako treba. Priloži rezzo.log kad prijavljuješ problem.",
     "licenses": "Licence"
   },
+  "updates": {
+    "question": "Da li da ti javim kad izađe nova verzija?",
+    "questionText": "Rezzo bi jednom dnevno, kad se pokrene, pitao GitHub koja je verzija najnovija. Tvoji projekti i snimci ostaju na računaru.",
+    "yes": "Da, javi mi",
+    "no": "Ne",
+    "title": "Izašao je Rezzo <v>{{version}}</v>",
+    "text": "Ti imaš {{current}}. Instalater i spisak izmena su na GitHubu.",
+    "open": "Otvori na GitHubu",
+    "setting": "Javi mi za nove verzije",
+    "on": "Da",
+    "off": "Ne"
+  },
   "editor": {
     "projectName": "Naziv projekta",
     "save": "Sačuvaj",

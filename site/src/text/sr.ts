@@ -119,7 +119,7 @@ export const sr = {
       },
       {
         q: 'Da li Rezzo negde šalje moj video?',
-        a: 'Ne. Video i transkript ostaju na tvom računaru. Program ide na internet kad prvi put transkribuješ, da preuzme whisper.cpp i model za govor.',
+        a: 'Ne. Video i transkript ostaju na tvom računaru. Program ide na internet kad prvi put transkribuješ, da preuzme whisper.cpp i model za govor, i, ako to dozvoliš, jednom dnevno da vidi ima li nova verzija.',
       },
       {
         q: 'Na kom jeziku radi transkripcija?',
@@ -314,6 +314,7 @@ export const sr = {
     privacy: [
       'Rezzo ne šalje nikakve podatke drugim sistemima na mreži, osim kad to korisnik ili osoba koja ga instalira i koristi izričito zatraži.',
       'Jedino što program sam preuzima su alati za transkripciju, kad prvi put pritisneš Transkribuj: whisper.cpp sa GitHuba i model za govor sa Hugging Facea. Za ta preuzimanja važe pravila privatnosti tih servisa. Video, transkript i klipovi ostaju na tvom računaru.',
+      'Ako pristaneš kad te početni ekran pita, program jednom dnevno, kad se pokrene, pita GitHub koja je verzija najnovija i javi ti kad izađe nova. Tada ništa ne preuzima, a proveru možeš da isključiš na početnom ekranu. I za to pitanje važe pravila privatnosti GitHuba.',
     ],
     privacyEnglish: 'Na engleskom, kako SignPath traži:',
     githubPrivacy: 'Pravila privatnosti GitHuba',

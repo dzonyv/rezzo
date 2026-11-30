@@ -118,7 +118,7 @@ export const en: Text = {
       },
       {
         q: 'Does Rezzo upload my video anywhere?',
-        a: 'No. The video and the transcript stay on your computer. Rezzo goes online the first time you transcribe, to download whisper.cpp and the speech model.',
+        a: 'No. The video and the transcript stay on your computer. Rezzo goes online the first time you transcribe, to download whisper.cpp and the speech model, and, if you say yes when it asks, once a day to see whether there's a new version.',
       },
       {
         q: 'What language does it transcribe?',
@@ -307,6 +307,7 @@ export const en: Text = {
     privacyTitle: 'Privacy',
     privacy: [
       "The only thing the app downloads by itself is the transcription tools, the first time you press Transcribe: whisper.cpp from GitHub and the speech model from Hugging Face. Those services' privacy policies apply to those downloads. Your video, transcript and clips stay on your computer.",
+      "If you say yes when the home screen asks, the app also asks GitHub once a day, when it starts, which version is the newest, and tells you when there's a newer one. It downloads nothing then, and you can turn it off on the home screen. GitHub's privacy statement applies to that request too.",
     ],
     privacyEnglish: '',
     githubPrivacy: "GitHub's privacy statement",

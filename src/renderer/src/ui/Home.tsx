@@ -8,6 +8,7 @@ import { ChangelogDialog } from './ChangelogDialog.tsx';
 import { LanguagePicker } from './LanguagePicker.tsx';
 import { shortName } from './short-name.ts';
 import { StorageDialog, usageBytes } from './StorageDialog.tsx';
+import { UpdateCheckSetting, UpdateNotice } from './UpdateNotice.tsx';
 
 /** Names, not words to translate. */
 const REPOSITORY = { name: 'GitHub', url: 'https://github.com/dzonyv/rezzo' };
@@ -109,6 +110,7 @@ export function Home() {
       </section>
 
       <aside className="home-side">
+        <UpdateNotice />
         {recovered.length > 0 && (
           <section className="recovered">
             <h2>{t('home.recovered')}</h2>
@@ -154,6 +156,7 @@ export function Home() {
           )}
         </section>
 
+        <UpdateCheckSetting />
         <LanguagePicker />
       </aside>
       <ChangelogDialog open={changelog} onClose={() => setChangelog(false)} />
