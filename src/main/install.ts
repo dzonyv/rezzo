@@ -52,6 +52,8 @@ function getUpdater(): Promise<NsisUpdater> {
     made.autoDownload = false;
     made.allowPrerelease = false;
     made.allowDowngrade = false;
+    // The release has the full installer, not a web installer.
+    made.disableWebInstaller = true;
     // Downloaded and not installed yet: it goes in when the app quits, as the notice says.
     made.autoInstallOnAppQuit = true;
     // Its own chatter stays out of the log; failures are written once, below.
