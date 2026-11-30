@@ -4,7 +4,7 @@
  * project, and the export drawing it where the preview does.
  */
 import { execFile } from 'node:child_process';
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { promisify } from 'node:util';
@@ -12,7 +12,7 @@ import type { ElectronApplication, Page } from 'playwright-core';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { defaultVideoLayer } from '../src/shared/framing.ts';
 import type { Project, TextLayer } from '../src/shared/project.ts';
-import { analysisDone, answerOpenDialog, answerSaveDialog, ffmpegExe, launchApp, makeNumberedVideo, openTool, stopApp } from './helpers.ts';
+import { analysisDone, answerOpenDialog, answerSaveDialog, ffmpegExe, launchApp, makeNumberedVideo, openTool, removeDir, saveAndClose, stopApp } from './helpers.ts';
 
 const run = promisify(execFile);
 
@@ -74,11 +74,7 @@ beforeAll(async () => {
   await answerOpenDialog(app, video);
   await page.getByRole('button', { name: 'New project' }).click();
   file = path.join(dir, 'numbered.rezzo');
-  await answerSaveDialog(app, file);
-  await page.getByRole('textbox', { name: 'Project name' }).waitFor();
-  await page.keyboard.press('Control+S');
-  await until(async () => (await readFile(file, 'utf8').catch(() => '')).includes('"source"'));
-  await page.getByRole('button', { name: 'Close project' }).click();
+  await saveAndClose(app, page, file);
 
   const project = JSON.parse(await readFile(file, 'utf8')) as Project;
   // The clip list shows once there's a transcript.
@@ -99,7 +95,7 @@ beforeAll(async () => {
 
 afterAll(async () => {
   await stopApp(app);
-  await rm(dir, { recursive: true, force: true });
+  await removeDir(dir);
 });
 
 describe('text layers', () => {

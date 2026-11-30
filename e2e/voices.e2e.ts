@@ -7,7 +7,7 @@
  */
 import { execFile } from 'node:child_process';
 import { existsSync } from 'node:fs';
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, readFile, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { promisify } from 'node:util';
@@ -16,7 +16,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { clipFromWords } from '../src/shared/clips.ts';
 import type { Project } from '../src/shared/project.ts';
 import { VOICES_VERSION } from '../src/shared/voices.ts';
-import { answerOpenDialog, answerSaveDialog, ffmpegExe, launchApp, segmentOf, stopApp, until } from './helpers.ts';
+import { answerOpenDialog, ffmpegExe, launchApp, removeDir, saveAndClose, segmentOf, stopApp } from './helpers.ts';
 
 const run = promisify(execFile);
 
@@ -51,11 +51,7 @@ beforeAll(async () => {
   await answerOpenDialog(app, video);
   await page.getByRole('button', { name: 'New project' }).click();
   file = path.join(dir, 'two-sounds.rezzo');
-  await answerSaveDialog(app, file);
-  await page.getByRole('textbox', { name: 'Project name' }).waitFor();
-  await page.keyboard.press('Control+S');
-  await until(async () => (await readFile(file, 'utf8').catch(() => '')).includes('"source"'));
-  await page.getByRole('button', { name: 'Close project' }).click();
+  await saveAndClose(app, page, file);
 
   const project = JSON.parse(await readFile(file, 'utf8')) as Project;
   project.transcript = {
@@ -78,7 +74,7 @@ beforeAll(async () => {
 
 afterAll(async () => {
   await stopApp(app);
-  await rm(dir, { recursive: true, force: true });
+  await removeDir(dir);
 });
 
 describe('voices', () => {

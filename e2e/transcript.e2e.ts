@@ -2,26 +2,17 @@
  * The transcript view and the player, without running whisper: the test
  * writes a made-up transcript into a saved project and opens it.
  */
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, readFile, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import type { ElectronApplication, Page } from 'playwright-core';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { Segment } from '../src/shared/project.ts';
-import { answerOpenDialog, answerSaveDialog, launchApp, makeTestVideo, stopApp } from './helpers.ts';
+import { answerOpenDialog, launchApp, makeTestVideo, removeDir, saveAndClose, stopApp } from './helpers.ts';
 
 let dir: string;
 let app: ElectronApplication | undefined;
 let page: Page;
-
-/** expect.poll() for hooks, where vitest doesn't allow it. */
-async function until(check: () => Promise<boolean>, timeoutMs = 10_000): Promise<void> {
-  const end = Date.now() + timeoutMs;
-  while (!(await check())) {
-    if (Date.now() > end) throw new Error('timed out');
-    await new Promise((r) => setTimeout(r, 100));
-  }
-}
 
 /** Words spaced 0.5 s apart starting at `start`. */
 function segment(start: number, text: string): Segment {
@@ -37,11 +28,7 @@ beforeAll(async () => {
   await answerOpenDialog(app, video);
   await page.getByRole('button', { name: 'New project' }).click();
   const file = path.join(dir, 'show.rezzo');
-  await answerSaveDialog(app, file);
-  await page.getByRole('textbox', { name: 'Project name' }).waitFor();
-  await page.keyboard.press('Control+S');
-  await until(async () => (await readFile(file, 'utf8').catch(() => '')).includes('"source"'));
-  await page.getByRole('button', { name: 'Close project' }).click();
+  await saveAndClose(app, page, file);
 
   const project = JSON.parse(await readFile(file, 'utf8'));
   project.transcript = {
@@ -62,7 +49,7 @@ beforeAll(async () => {
 
 afterAll(async () => {
   await stopApp(app);
-  await rm(dir, { recursive: true, force: true });
+  await removeDir(dir);
 });
 
 const search = (page: Page) => page.getByRole('searchbox', { name: /Search the transcript/ });
@@ -114,8 +101,8 @@ describe('transcript', () => {
     expect(await page.locator('.w.hit.current').textContent()).toBe('Đokoviću. ');
 
     // The episode strip marks both, the one shown more strongly.
-    expect(await page.locator('.episode-strip .hit').count()).toBe(2);
-    expect(await page.locator('.episode-strip .hit').nth(0).getAttribute('class')).toBe('hit current');
+    await expect.poll(() => page.locator('.episode-strip .hit').count()).toBe(2);
+    await expect.poll(() => page.locator('.episode-strip .hit').nth(0).getAttribute('class')).toBe('hit current');
 
     await search(page).press('Enter');
     await expect.poll(() => page.locator('.transcript-search .count').textContent()).toBe('2 of 2');
@@ -192,11 +179,16 @@ describe('transcript', () => {
   });
 
   it('learns a replacement from a correction and applies the list as one step', async () => {
+    // Typed into the editor once it's open on this word, so no key can land anywhere else.
+    const editor = page.getByRole('textbox', { name: 'Correct the word' });
     await page.locator('.w', { hasText: 'njemu.' }).dblclick();
-    await page.keyboard.type('njima.');
-    await page.keyboard.press('Enter');
+    await expect.poll(() => editor.inputValue()).toBe('njemu.');
+    await editor.fill('njima.');
+    await editor.press('Enter');
     await page.getByText('Always replace “njemu” with “njima”?').waitFor();
     await page.getByRole('button', { name: 'Always replace' }).click();
+    // The rule is saved in the settings a moment later; the list read before that would lack it.
+    await page.getByText('Added “njemu” → “njima” to the replacement list.').waitFor();
 
     await page.getByRole('button', { name: 'Replacements' }).click();
     const dialog = page.getByRole('dialog', { name: 'Replacement list' });

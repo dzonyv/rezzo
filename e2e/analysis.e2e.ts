@@ -6,13 +6,13 @@
  * the result is kept next to the working file. How well it finds people is
  * measured on real footage in spikes/REPORT.md.
  */
-import { mkdtemp, readdir, rm } from 'node:fs/promises';
+import { mkdtemp, readdir } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import type { ElectronApplication, Page } from 'playwright-core';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { ClipAnalysis } from '../src/shared/analysis.ts';
-import { openThreeShots, pickView, stopApp } from './helpers.ts';
+import { openThreeShots, pickView, removeDir, stopApp } from './helpers.ts';
 
 /** `window` inside page.evaluate(); this config has no DOM types. */
 type PageGlobal = typeof globalThis & {
@@ -32,7 +32,7 @@ beforeAll(async () => {
 
 afterAll(async () => {
   await stopApp(app);
-  await rm(dir, { recursive: true, force: true });
+  await removeDir(dir);
 });
 
 describe('clip analysis', () => {

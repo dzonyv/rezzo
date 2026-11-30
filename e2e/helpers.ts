@@ -1,7 +1,7 @@
 /** Shared setup for the end-to-end tests. */
 import { execFile, spawn } from 'node:child_process';
 import { readdirSync } from 'node:fs';
-import { readFile, writeFile } from 'node:fs/promises';
+import { readFile, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { promisify } from 'node:util';
 import { _electron as electron, type ElectronApplication, type Page } from 'playwright-core';
@@ -210,11 +210,7 @@ export async function openThreeShots(dir: string, rendererUrl = ''): Promise<Lau
   await answerOpenDialog(app, video);
   await page.getByRole('button', { name: 'New project' }).click();
   const file = path.join(dir, 'three-shots.rezzo');
-  await answerSaveDialog(app, file);
-  await page.getByRole('textbox', { name: 'Project name' }).waitFor();
-  await page.keyboard.press('Control+S');
-  await until(async () => (await readFile(file, 'utf8').catch(() => '')).includes('"source"'));
-  await page.getByRole('button', { name: 'Close project' }).click();
+  await saveAndClose(app, page, file);
 
   const project = JSON.parse(await readFile(file, 'utf8')) as Project;
   const words = Array.from({ length: 11 }, (_, i) => ({ text: `reč${i}`, start: 0.3 + i * 0.5, end: 0.7 + i * 0.5, p: 0.9 }));
@@ -256,12 +252,64 @@ export async function startDevServer(): Promise<{ url: string; stop(): void }> {
   return { url, stop: () => void server.kill() };
 }
 
-/** Ends the app without the unsaved-changes question a normal close would ask. */
+/**
+ * Saves the new project that's open as `file` (Ctrl+S, through the stubbed
+ * Save dialog), then closes it. The file is written a moment before the app
+ * counts the project saved; closing in between would ask about unsaved
+ * changes, so this waits for the unsaved mark to go too.
+ */
+export async function saveAndClose(app: ElectronApplication, page: Page, file: string): Promise<void> {
+  await answerSaveDialog(app, file);
+  await page.getByRole('textbox', { name: 'Project name' }).waitFor();
+  await page.keyboard.press('Control+S');
+  await until(async () => (await readFile(file, 'utf8').catch(() => '')).includes('"source"') && (await page.locator('.topbar .dirty').count()) === 0);
+  await page.getByRole('button', { name: 'Close project' }).click();
+}
+
+const running = (pid: number): boolean => {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (e) {
+    return (e as NodeJS.ErrnoException).code === 'EPERM';
+  }
+};
+
+/**
+ * Ends the app without the unsaved-changes question a normal close would
+ * ask, and waits until every one of its processes is gone. app.exit() skips
+ * will-quit, so the media worker isn't stopped, and on CI it and Chromium's
+ * helpers have stayed behind after the main process, holding files in the
+ * profile that then couldn't be deleted. Whatever is left once the main
+ * process is gone is ended here.
+ */
 export async function stopApp(app: ElectronApplication | undefined): Promise<void> {
   if (!app) return;
+  const main = app.process().pid;
+  const helpers = await app.evaluate(({ app: electronApp }) => electronApp.getAppMetrics().map((m) => m.pid)).catch((): number[] => []);
   const exited = app.waitForEvent('close').catch(() => {});
   await app.evaluate(({ app: electronApp }) => electronApp.exit(0)).catch(() => {});
   await exited;
+  const pids = [...(main === undefined ? [] : [main]), ...helpers];
+  for (const pid of pids.filter(running)) {
+    try {
+      process.kill(pid);
+    } catch {
+      // Gone in the meantime.
+    }
+  }
+  await until(async () => !pids.some(running)).catch(() => {
+    throw new Error(`the app's processes are still running: ${pids.filter(running).join(', ')}`);
+  });
+}
+
+/**
+ * Deletes a test's temporary folder. Windows can keep a file locked for a
+ * moment after the process that had it open ended (an antivirus scan, the
+ * search indexer); rm tries again on EBUSY and EPERM.
+ */
+export function removeDir(dir: string): Promise<void> {
+  return rm(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
 }
 
 /** The next Open dialog answers with `file`. */

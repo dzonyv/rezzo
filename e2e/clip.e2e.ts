@@ -3,13 +3,13 @@
  * WebGL preview, layouts, keyframes and undo. The source shows each frame's
  * number, so the test reads back which frame the renderer drew.
  */
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, readFile, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import type { ElectronApplication, Page } from 'playwright-core';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { captionLayerOf, videoLayerOf, type Project, type Segment } from '../src/shared/project.ts';
-import { analysisDone, answerOpenDialog, answerSaveDialog, launchApp, makeNumberedVideo, NUMBER_BIT_WIDTH, NUMBER_STRIP_HEIGHT, openTool, stopApp } from './helpers.ts';
+import { analysisDone, answerOpenDialog, launchApp, makeNumberedVideo, NUMBER_BIT_WIDTH, NUMBER_STRIP_HEIGHT, openTool, removeDir, saveAndClose, stopApp } from './helpers.ts';
 
 /** `window` inside page.evaluate(); this config has no DOM types. */
 type PageGlobal = typeof globalThis & { __rezzoPreview?: { readRow(y: number): number[]; hasAudio(): boolean | null } };
@@ -18,15 +18,6 @@ let dir: string;
 let app: ElectronApplication | undefined;
 let page: Page;
 let file: string;
-
-/** expect.poll() for hooks, where vitest doesn't allow it. */
-async function until(check: () => Promise<boolean>, timeoutMs = 10_000): Promise<void> {
-  const end = Date.now() + timeoutMs;
-  while (!(await check())) {
-    if (Date.now() > end) throw new Error('timed out');
-    await new Promise((r) => setTimeout(r, 100));
-  }
-}
 
 /** Words spaced 0.5 s apart starting at `start`. */
 function segment(start: number, text: string): Segment {
@@ -80,11 +71,7 @@ beforeAll(async () => {
   await answerOpenDialog(app, video);
   await page.getByRole('button', { name: 'New project' }).click();
   file = path.join(dir, 'numbered.rezzo');
-  await answerSaveDialog(app, file);
-  await page.getByRole('textbox', { name: 'Project name' }).waitFor();
-  await page.keyboard.press('Control+S');
-  await until(async () => (await readFile(file, 'utf8').catch(() => '')).includes('"source"'));
-  await page.getByRole('button', { name: 'Close project' }).click();
+  await saveAndClose(app, page, file);
 
   const project = JSON.parse(await readFile(file, 'utf8'));
   project.transcript = {
@@ -101,7 +88,7 @@ beforeAll(async () => {
 
 afterAll(async () => {
   await stopApp(app);
-  await rm(dir, { recursive: true, force: true });
+  await removeDir(dir);
 });
 
 describe('clips', () => {

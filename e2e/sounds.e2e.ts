@@ -10,7 +10,7 @@
  * by the gain the panel shows.
  */
 import { execFile } from 'node:child_process';
-import { mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises';
+import { mkdtemp, readFile, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { promisify } from 'node:util';
@@ -20,7 +20,7 @@ import type { AudioAsset } from '../src/shared/assets.ts';
 import { defaultVideoLayer } from '../src/shared/framing.ts';
 import type { Project, SoundLayer } from '../src/shared/project.ts';
 import { fingerprint } from '../src/workers/media/fingerprint.ts';
-import { analysisDone, answerOpenDialog, answerSaveDialog, ffmpegExe, launchApp, makeNumberedVideo, openTool, stopApp } from './helpers.ts';
+import { analysisDone, answerOpenDialog, answerSaveDialog, ffmpegExe, launchApp, makeNumberedVideo, openTool, removeDir, saveAndClose, stopApp } from './helpers.ts';
 
 const run = promisify(execFile);
 
@@ -33,14 +33,6 @@ let app: ElectronApplication | undefined;
 let page: Page;
 let file: string;
 let toneFile: string;
-
-async function until(check: () => Promise<boolean>, timeoutMs = 10_000): Promise<void> {
-  const end = Date.now() + timeoutMs;
-  while (!(await check())) {
-    if (Date.now() > end) throw new Error('timed out');
-    await new Promise((r) => setTimeout(r, 100));
-  }
-}
 
 /** Moves the playhead to `t` seconds into the source: back to the clip's start a second at a time, then on by frames. */
 async function goTo(t: number): Promise<void> {
@@ -78,11 +70,7 @@ beforeAll(async () => {
   await answerOpenDialog(app, video);
   await page.getByRole('button', { name: 'New project' }).click();
   file = path.join(dir, 'numbered.rezzo');
-  await answerSaveDialog(app, file);
-  await page.getByRole('textbox', { name: 'Project name' }).waitFor();
-  await page.keyboard.press('Control+S');
-  await until(async () => (await readFile(file, 'utf8').catch(() => '')).includes('"source"'));
-  await page.getByRole('button', { name: 'Close project' }).click();
+  await saveAndClose(app, page, file);
 
   const project = JSON.parse(await readFile(file, 'utf8')) as Project;
   project.transcript = {
@@ -118,7 +106,7 @@ beforeAll(async () => {
 
 afterAll(async () => {
   await stopApp(app);
-  await rm(dir, { recursive: true, force: true });
+  await removeDir(dir);
 });
 
 describe('sound layers', () => {

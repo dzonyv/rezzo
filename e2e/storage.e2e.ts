@@ -3,12 +3,12 @@
  * after the recent project it belongs to, and deleting it.
  */
 import { createHash } from 'node:crypto';
-import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readdir, readFile, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import type { ElectronApplication } from 'playwright-core';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { answerOpenDialog, answerSaveDialog, launchApp, makeTestVideo, stopApp } from './helpers.ts';
+import { answerOpenDialog, answerSaveDialog, launchApp, makeTestVideo, removeDir, stopApp } from './helpers.ts';
 
 let dir: string;
 let app: ElectronApplication | undefined;
@@ -20,7 +20,7 @@ beforeEach(async () => {
 afterEach(async () => {
   await stopApp(app);
   app = undefined;
-  await rm(dir, { recursive: true, force: true });
+  await removeDir(dir);
 });
 
 /** The app's fingerprint of a file under 4 MiB (workers/media/fingerprint.ts): the whole file, after its size. */
