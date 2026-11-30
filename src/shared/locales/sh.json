@@ -285,7 +285,8 @@
     "cpu": "Nije pronađena odgovarajuća grafička kartica, pa ovo radi procesor, sporije: oko 7 minuta za sat epizode, sa grafičkom oko 1,5.",
     "selected": "Predlog: {{duration}}",
     "mark": "Predlog: {{title}}",
-    "dismissShort": "Odbaci"
+    "dismissShort": "Odbaci",
+    "progressLine": "{{what}} · {{left}}"
   },
   "clipEditor": {
     "name": "Naziv klipa",

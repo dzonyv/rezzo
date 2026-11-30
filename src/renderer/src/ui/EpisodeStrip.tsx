@@ -6,8 +6,7 @@ import { openClip } from '../clip/state.ts';
 import { formatDuration } from '../format.ts';
 import { playbackStore, seek, usePlayback } from '../player/playback.ts';
 import { useHeardVoices } from '../project/voices.ts';
-import { showSuggestion, useShownSuggestions, useSuggestions } from '../project/suggestions.ts';
-import { sameMoment } from '../../../shared/suggest.ts';
+import { isFocused, showSuggestion, useShownSuggestions, useSuggestions } from '../project/suggestions.ts';
 import { useHits } from '../transcript/hits.ts';
 import { voiceColor } from '../voice-colors.ts';
 
@@ -110,7 +109,7 @@ function SuggestionMarks({ duration }: { duration: number }) {
         <button
           key={`${s.start}-${s.end}`}
           type="button"
-          className={focus && sameMoment(focus, s) ? 'on' : undefined}
+          className={isFocused(focus, s) ? 'on' : undefined}
           style={span(s.start, s.end, duration)}
           aria-label={t('suggest.mark', { title: s.title })}
           title={s.title}

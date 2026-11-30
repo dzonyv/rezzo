@@ -9,11 +9,11 @@ import { useStore } from 'zustand';
 import { createStore } from 'zustand/vanilla';
 import type { SuggestRequest, SuggestResult } from '../../../shared/api.ts';
 import type { Project } from '../../../shared/project.ts';
-import { limitFor, sameMoment, shownSuggestions, type Suggestion } from '../../../shared/suggest.ts';
+import { limitFor, shownSuggestions, type Suggestion } from '../../../shared/suggest.ts';
 import { heardVoices } from '../../../shared/voices.ts';
 import type { SuggestProgress } from '../../../shared/worker-api.ts';
 import { flatOf, type FlatWord } from '../transcript/words.ts';
-import { selectionStore, selectWords } from '../transcript/selection.ts';
+import { clearSelection, selectionStore, selectWords } from '../transcript/selection.ts';
 import { seek } from '../player/playback.ts';
 import { createClip } from './clips.ts';
 import { projectStore, useProject } from './store.ts';
@@ -39,7 +39,9 @@ export interface SuggestionsState {
   /** Why it failed, for the error message. */
   detail: string | null;
   /** The suggestion whose words were last selected from its card or mark. */
-  focus: Range | null;
+  focus: Suggestion | null;
+  /** The episode just opened and the cache hasn't answered yet. */
+  loading: boolean;
   /** Which tab the episode screen's right column shows. */
   tab: 'clips' | 'suggestions';
 }
@@ -54,6 +56,7 @@ const idle: Omit<SuggestionsState, 'tab'> = {
   error: null,
   detail: null,
   focus: null,
+  loading: false,
 };
 export const suggestionsStore = createStore<SuggestionsState>()(() => ({ ...idle, tab: 'clips' }));
 
@@ -85,6 +88,8 @@ function requestOf(project: Project, fresh = false): SuggestRequest | null {
 
 /** Each run gets a number, so a late answer to an older one is ignored. */
 let runs = 0;
+/** Whether the running run has asked main yet; before that, it's only waiting for the voices. */
+let asked = false;
 
 /**
  * Resolves once the voices aren't being worked out: they're part of what the
@@ -110,28 +115,45 @@ export async function suggestClips(fresh = false): Promise<void> {
   const projectId = projectStore.getState().project?.id;
   if (!projectId) return;
   const id = ++runs;
-  suggestionsStore.setState({ projectId, status: 'running', progress: null, phaseSince: performance.now(), error: null, detail: null });
+  asked = false;
+  suggestionsStore.setState({ projectId, status: 'running', progress: null, phaseSince: performance.now(), error: null, detail: null, loading: false });
   await voicesSettled();
   const project = projectStore.getState().project;
   const request = project?.id === projectId ? requestOf(project, fresh) : null;
   if (id !== runs) return;
-  if (!request) {
+  if (!project || !request) {
     suggestionsStore.setState({ status: suggestionsStore.getState().suggestions ? 'ready' : 'idle' });
     return;
   }
+  // What the suggestions will be of; anything changed by the time they're in makes them stale.
+  const readWords = project.transcript?.segments;
+  const readEdits = project.voices.edits;
+  const readVoices = voicesStore.getState().voices;
   let result: SuggestResult;
   try {
+    asked = true;
     result = await window.rezzo.invoke('suggest:start', request);
   } catch (e) {
     result = { ok: false, error: 'failed', detail: e instanceof Error ? e.message : String(e) };
   }
   if (id !== runs) return;
-  if (result.ok) suggestionsStore.setState({ status: 'ready', progress: null, suggestions: result.suggestions, stale: false });
+  if (result.ok) {
+    suggestionsStore.setState({ status: 'ready', progress: null, suggestions: result.suggestions, stale: false });
+    const now = projectStore.getState().project;
+    if (now?.transcript?.segments !== readWords || now?.voices.edits !== readEdits || voicesStore.getState().voices !== readVoices) checkStale();
+  }
   else if (result.error === 'cancelled') suggestionsStore.setState({ status: suggestionsStore.getState().suggestions ? 'ready' : 'idle', progress: null });
   else suggestionsStore.setState({ status: 'failed', progress: null, error: result.error, detail: result.detail });
 }
 
 export function cancelSuggestions(): void {
+  const s = suggestionsStore.getState();
+  // Still waiting for the voices: nothing to stop in main, the run just doesn't go ahead.
+  if (s.status === 'running' && !asked) {
+    runs++;
+    suggestionsStore.setState({ status: s.suggestions ? 'ready' : 'idle', progress: null });
+    return;
+  }
   void window.rezzo.invoke('suggest:cancel');
 }
 
@@ -141,9 +163,15 @@ async function readCache(onlyStale: boolean): Promise<void> {
   await voicesSettled();
   const project = projectStore.getState().project;
   const request = project && requestOf(project);
-  if (id !== runs || !request) return;
+  if (id !== runs) return;
+  if (!request) {
+    suggestionsStore.setState({ loading: false });
+    return;
+  }
   const cached = await window.rezzo.invoke('suggest:cached', request).catch(() => null);
-  if (id !== runs || !cached) return;
+  if (id !== runs) return;
+  if (!onlyStale) suggestionsStore.setState({ loading: false });
+  if (!cached) return;
   if (onlyStale) suggestionsStore.setState({ stale: cached.stale });
   else suggestionsStore.setState({ status: 'ready', suggestions: cached.suggestions, stale: cached.stale });
 }
@@ -170,7 +198,7 @@ projectStore.subscribe((s, prev) => {
     clearTimeout(settle);
     if (suggestionsStore.getState().status === 'running') cancelSuggestions();
     runs++;
-    suggestionsStore.setState(now && s.project ? { ...idle, projectId: s.project.id } : idle);
+    suggestionsStore.setState(now && s.project ? { ...idle, projectId: s.project.id, loading: true } : idle);
     if (now) void readCache(false);
     return;
   }
@@ -210,8 +238,11 @@ function wordsOf(suggestion: Range): { first: number; last: number; words: FlatW
   return { first, last, words: words.slice(first, last + 1) };
 }
 
+/** Whether `s` is the suggestion picked last. */
+export const isFocused = (focus: Suggestion | null, s: Range): boolean => focus !== null && focus.start === s.start && focus.end === s.end;
+
 /** Whether the selected words are exactly a suggestion's: the selection bar then offers to dismiss it. */
-export function isSuggestionSelection(focus: Range | null, words: readonly FlatWord[]): focus is Range {
+export function isSuggestionSelection(focus: Suggestion | null, words: readonly FlatWord[]): focus is Suggestion {
   return focus !== null && words.length > 0 && Math.abs(words[0]!.start - focus.start) < 1e-6 && Math.abs(words.at(-1)!.end - focus.end) < 1e-6;
 }
 
@@ -220,7 +251,7 @@ export function showSuggestion(suggestion: Suggestion): void {
   const found = wordsOf(suggestion);
   if (!found) return;
   const words = found.words;
-  suggestionsStore.setState({ focus: { start: words[0]!.start, end: words.at(-1)!.end }, tab: 'suggestions' });
+  suggestionsStore.setState({ focus: suggestion, tab: 'suggestions' });
   selectWords(found.first, found.last);
   seek(words[0]!.start);
 }
@@ -230,21 +261,13 @@ export function makeClip(suggestion: Suggestion): void {
   const found = wordsOf(suggestion);
   if (!found) return;
   suggestionsStore.setState({ focus: null });
+  clearSelection();
   createClip(found.words, suggestion.title);
-}
-
-/** Makes a clip of the suggestion picked from its card, named after its title (the selection bar's Make clip). */
-export function makeSuggestionClip(focus: Range): void {
-  const suggestion = (currentSuggestions(suggestionsStore.getState()) ?? []).find((s) => sameMoment(s, focus));
-  const found = wordsOf(focus);
-  if (!found) return;
-  suggestionsStore.setState({ focus: null });
-  createClip(found.words, suggestion?.title);
 }
 
 /** Dismisses a suggestion (one undo step); it stays dismissed after suggesting again. */
 export function dismissSuggestion(range: Range): void {
   const { focus } = suggestionsStore.getState();
-  if (focus && sameMoment(focus, range)) suggestionsStore.setState({ focus: null });
+  if (isFocused(focus, range)) suggestionsStore.setState({ focus: null });
   projectStore.getState().edit('history.dismissSuggestion', (d) => void d.suggestions.dismissed.push({ start: range.start, end: range.end }));
 }

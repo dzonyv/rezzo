@@ -2,10 +2,10 @@ import type { TFunction } from 'i18next';
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { SuggestStatus } from '../../../shared/api.ts';
-import { sameMoment, voicesIn, type Suggestion } from '../../../shared/suggest.ts';
+import { voicesIn, type Suggestion } from '../../../shared/suggest.ts';
 import type { SuggestProgress } from '../../../shared/worker-api.ts';
 import { formatBytes, formatDuration, localeOf } from '../format.ts';
-import { cancelSuggestions, dismissSuggestion, makeClip, showSuggestion, suggestClips, useShownSuggestions, useSuggestions } from '../project/suggestions.ts';
+import { cancelSuggestions, dismissSuggestion, isFocused, makeClip, showSuggestion, suggestClips, useShownSuggestions, useSuggestions } from '../project/suggestions.ts';
 import { useHeardVoices } from '../project/voices.ts';
 import { voiceColor } from '../voice-colors.ts';
 
@@ -23,6 +23,7 @@ export function SuggestionsPanel() {
   const error = useSuggestions((s) => s.error);
   const detail = useSuggestions((s) => s.detail);
   const shown = useShownSuggestions();
+  const loading = useSuggestions((s) => s.loading);
   const [setup, setSetup] = useState<SuggestStatus | null>(null);
 
   useEffect(() => {
@@ -42,7 +43,8 @@ export function SuggestionsPanel() {
           </button>
         </div>
       ) : all === null ? (
-        <FirstRun setup={setup} />
+        // Until the cache has answered, nothing: it may have suggestions already.
+        !loading && <FirstRun setup={setup} />
       ) : (
         <div className="suggest-head">
           <span>{t('suggest.fromTranscript')}</span>
@@ -67,7 +69,7 @@ export function SuggestionsPanel() {
         </ol>
       )}
       {!running && all !== null && shown.length === 0 && <p className="dim">{t(all.length === 0 ? 'suggest.none' : 'suggest.noMore')}</p>}
-      {!running && all === null && setup?.device === 'cpu' && (
+      {!running && !loading && all === null && setup?.device === 'cpu' && (
         <div className="suggest-box">
           <h3>{t('suggest.cpuTitle')}</h3>
           <p>{t('suggest.cpu')}</p>
@@ -139,12 +141,12 @@ function describe(t: TFunction, locale: string, p: SuggestProgress | null, elaps
     case 'download': {
       const amount = t('suggest.amount', { done: formatBytes(p.received, locale), total: formatBytes(p.total, locale) });
       const rest = left(t, p.received, p.total, elapsed);
-      return { title: t('suggest.phase.download'), fraction: p.received / p.total, line: rest ? `${amount} · ${rest}` : amount };
+      return { title: t('suggest.phase.download'), fraction: p.received / p.total, line: rest ? t('suggest.progressLine', { what: amount, left: rest }) : amount };
     }
     case 'read': {
       const parts = t('suggest.parts', { done: p.done, total: p.total });
       const rest = left(t, p.done, p.total, elapsed);
-      return { title: t('suggest.phase.read'), fraction: p.done / p.total, line: rest ? `${parts} · ${rest}` : parts };
+      return { title: t('suggest.phase.read'), fraction: p.done / p.total, line: rest ? t('suggest.progressLine', { what: parts, left: rest }) : parts };
     }
     case 'load':
       return { title: t('suggest.phase.load'), fraction: null, line: null };
@@ -157,7 +159,7 @@ function SuggestionCard({ suggestion: s, rank }: { suggestion: Suggestion; rank:
   const { t } = useTranslation();
   const heard = useHeardVoices();
   const focus = useSuggestions((x) => x.focus);
-  const on = focus !== null && sameMoment(focus, s);
+  const on = isFocused(focus, s);
   const card = useRef<HTMLLIElement>(null);
   // Picked on the episode strip: the card comes into view.
   useEffect(() => {

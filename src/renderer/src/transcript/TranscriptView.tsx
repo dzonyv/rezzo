@@ -14,7 +14,7 @@ import { ruleFor } from '../../../shared/replacements.ts';
 import { wordsOfText } from '../../../shared/transcript-edit.ts';
 import { useProject } from '../project/store.ts';
 import { useHeardVoices } from '../project/voices.ts';
-import { dismissSuggestion, isSuggestionSelection, makeSuggestionClip, useSuggestions } from '../project/suggestions.ts';
+import { dismissSuggestion, isSuggestionSelection, makeClip, useSuggestions } from '../project/suggestions.ts';
 import { voiceColor, voiceLabel } from '../voice-colors.ts';
 import { voiceAt } from '../../../shared/voices.ts';
 import { confirmWord, editWord, joinWords } from '../project/transcript.ts';
@@ -421,7 +421,7 @@ function SelectionBar({ words, source }: { words: FlatWord[]; source: Source }) 
         <button type="button" onClick={done(() => dismissSuggestion(suggestion))}>
           {t('suggest.dismissShort')}
         </button>
-        <button type="button" className="primary" disabled={!fits} onClick={done(() => makeSuggestionClip(suggestion))}>
+        <button type="button" className="primary" disabled={!fits} onClick={done(() => makeClip(suggestion))}>
           {t('clips.create')}
         </button>
         <button type="button" onClick={clearSelection}>

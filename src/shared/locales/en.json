@@ -285,7 +285,8 @@
     "cpu": "No suitable graphics card was found, so the processor does this: about 7 minutes per hour of episode, against 1.5 with one.",
     "selected": "Suggestion: {{duration}}",
     "mark": "Suggestion: {{title}}",
-    "dismissShort": "Dismiss"
+    "dismissShort": "Dismiss",
+    "progressLine": "{{what}} · {{left}}"
   },
   "clipEditor": {
     "name": "Clip name",
