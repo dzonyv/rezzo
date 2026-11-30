@@ -1,5 +1,5 @@
 {
-  "$comment": "Third-party binaries and models the app uses. FFmpeg, sherpa-onnx, the speaker embedding model and the MediaPipe models ship inside the installer (fetched into vendor/ for development); whisper.cpp and the model are downloaded by the app the first time you transcribe. Pinned URLs, sizes and checksums.",
+  "$comment": "Third-party binaries and models the app uses. FFmpeg, sherpa-onnx, the speaker embedding model, the MediaPipe models and the Vulkan build of llama.cpp ship inside the installer (fetched into vendor/ for development); whisper.cpp, its model, the CPU build of llama.cpp and the language model are downloaded by the app the first time they are needed. Pinned URLs, sizes and checksums.",
   "items": [
     {
       "id": "ffmpeg",
@@ -64,6 +64,18 @@
       "source": "https://ai.google.dev/edge/mediapipe/solutions/vision/image_segmenter"
     },
     {
+      "id": "llama-vulkan",
+      "kind": "bundled",
+      "name": "llama.cpp b12847 Windows x64, Vulkan",
+      "url": "https://github.com/ggml-org/llama.cpp/releases/download/b12847/llama-b12847-bin-win-vulkan-x64.zip",
+      "size": 39401171,
+      "sha256": "f6eb269849e7417fb29236fa54a2ead43f34868ea0a11ed4882cf86086ebd896",
+      "extract": true,
+      "entry": "llama-server.exe",
+      "license": "MIT (llama.cpp, ggml); the LLVM OpenMP runtime (libomp.dll) is Apache-2.0 WITH LLVM-exception",
+      "source": "https://github.com/ggml-org/llama.cpp"
+    },
+    {
       "id": "whisper-cuda",
       "kind": "download",
       "name": "whisper.cpp b5454 (v1.9.5) Windows x64, CUDA 12.4",
@@ -96,6 +108,28 @@
       "sha256": "394221709cd5ad1f40c46e6031ca61bce88931e6e088c188294c6d5a55ffa7e2",
       "license": "MIT (OpenAI Whisper weights)",
       "source": "https://huggingface.co/ggerganov/whisper.cpp"
+    },
+    {
+      "id": "llama-cpu",
+      "kind": "download",
+      "name": "llama.cpp b12847 Windows x64, CPU",
+      "url": "https://github.com/ggml-org/llama.cpp/releases/download/b12847/llama-b12847-bin-win-cpu-x64.zip",
+      "size": 25416071,
+      "sha256": "46021d98ce4912079b9aadae88ab24b4980dda3df40d07797e0dc7c9818462c2",
+      "extract": true,
+      "entry": "llama-server.exe",
+      "license": "MIT (llama.cpp, ggml); the LLVM OpenMP runtime (libomp.dll) is Apache-2.0 WITH LLVM-exception",
+      "source": "https://github.com/ggml-org/llama.cpp"
+    },
+    {
+      "id": "qwen3.5-4b-q4_k_m",
+      "kind": "download",
+      "name": "Qwen3.5 4B (Q4_K_M, GGUF by Unsloth)",
+      "url": "https://huggingface.co/unsloth/Qwen3.5-4B-GGUF/resolve/e87f176479d0855a907a41277aca2f8ee7a09523/Qwen3.5-4B-Q4_K_M.gguf",
+      "size": 2740937888,
+      "sha256": "00fe7986ff5f6b463e62455821146049db6f9313603938a70800d1fb69ef11a4",
+      "license": "Apache-2.0",
+      "source": "https://huggingface.co/unsloth/Qwen3.5-4B-GGUF"
     }
   ]
 }

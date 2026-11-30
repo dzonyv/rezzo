@@ -43,6 +43,21 @@ extraResources:
     to: tools/selfie-multiclass
     filter:
       - '*.tflite'
+  # llama.cpp's server with the Vulkan backend (and the CPU ones it falls back on), for suggested clips (src/main/suggest.ts).
+  - from: vendor/tools/llama-vulkan
+    to: tools/llama-vulkan
+    filter:
+      - llama-server.exe
+      - llama-server-impl.dll
+      - llama-common.dll
+      - llama.dll
+      - mtmd.dll
+      - ggml.dll
+      - ggml-base.dll
+      - ggml-cpu-*.dll
+      - ggml-vulkan.dll
+      - libomp.dll
+      - LICENSE-LLVM-OpenMP
   # The sound effects library (src/main/sounds.ts), with who made each one.
   - from: resources/sounds
     to: sounds
@@ -75,6 +90,6 @@ nsis:
   allowToChangeInstallationDirectory: true
   createDesktopShortcut: always
   createStartMenuShortcut: true
-  # Keeps %LOCALAPPDATA%\Rezzo (whisper.cpp and the model, about 1.3 GB) for a reinstall.
+  # Keeps %LOCALAPPDATA%\Rezzo (whisper.cpp and its model, about 1.3 GB, and the language model, 2.7 GB) for a reinstall.
   deleteAppDataOnUninstall: false
   artifactName: ${productName}-Setup-${version}.${ext}
