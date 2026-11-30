@@ -677,6 +677,17 @@ What the numbers show:
 
 Not measured: a real podcast (the ParlaSpeech session is the only long open BCS speech I found), how users judge the picks, and cards other than the GTX 1660.
 
+**The app's engine on the same session** (`suggest/rank.ts`, which runs `src/shared/suggest.ts` and the media worker's llama-server code with Qwen3.5 4B on Vulkan). Three runs with different seeds, about 90 s each. After fitting every pick to 15–90 s on sentence edges and dropping any overlap, 21–23 picks are left and 7–9 of them hit the reference. Then the top 10, ordered three ways:
+
+| Run | Ranked by the second call | The same call again | By the model's score | At random (expected) |
+|---|---|---|---|---|
+| 1 | 4 | 4 | 4 | 3.5 |
+| 2 | 4 | 4 | 2 | 3.0 |
+| 3 | 5 | 5 | 4 | 4.3 |
+
+1. **The ranking call helps a little.** It was never worse than the scores and was ahead of chance on average, by about one hit in ten. With the seed fixed it gives the same order twice. Sending only the titles, or the titles with each pick's first two sentences, did no better (15 and 13 hits over the three runs, against 14 with titles and reasons). It costs a few seconds, so the app keeps it, with titles and reasons as planned.
+2. **Cutting on sentence edges costs hits on this footage.** The same picks fitted by time (the first 90 s, as in the table above) hit 7, 6 and 4 of 10; fitted on sentence edges they hit 4, 4 and 3, in the same order. Parliament sentences are long, so a pick loses up to 20 s more at its end, and a reference moment that starts late in the pick is then covered by less than half. A clip shouldn't end mid-sentence, so the app cuts on sentences; ending at a comma or a short pause would get closer to 90 s.
+
 ## Later check: one language setting for everything (2026-11-15)
 
 The question: can the app drop the sr/hr/bs picker and always use `sr`? The worry was that `sr` might rewrite ijekavian speech as ekavian. No new transcriptions; this compares the Phase 0 runs of large-v3-turbo q5_0, the model the app uses, word by word between `sr` and `hr`/`bs` on the same clip.

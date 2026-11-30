@@ -72,7 +72,7 @@ Rezzo reads the episode's transcript and proposes stretches that would stand alo
 - **Where it shows.** The episode screen's right column gets Clips and Suggestions tabs. A card has the title, start, length and voices, Make clip and a dismiss button; clicking it selects the words in the transcript. Dashed marks on the episode strip. If the transcript or the voices change afterwards, a line offers to suggest again.
 - **What's kept.** Suggestions live in the episode's cache, like voices. The project keeps only the clips made and the suggestions dismissed, so those don't come back.
 
-Two pull requests: the engine first (download, worker job, cache, a plain list to try it, an end-to-end test with a tiny model), then the look (cards, selection, strip marks, dismissing, the stale warning, the first-run card).
+Two pull requests: the engine first (download, worker job, cache, a plain list to try it, an end-to-end test with a tiny model) ✓, then the look (cards, selection, strip marks, dismissing, the stale warning, the first-run card). The engine ships the Vulkan build in the installer and downloads the CPU build only where Vulkan finds no GPU. On the spike's session the ranking call put one more good pick in the top 10 than the scores did, and cutting on sentence edges cost a few; the numbers are in the spike report.
 
 ## Thumbnails
 
