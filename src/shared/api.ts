@@ -15,7 +15,7 @@ import type { FrameRate } from './frames.ts';
 import type { Clip, Project, ProjectFormatError, Source, Transcript } from './project.ts';
 import type { Settings } from './settings.ts';
 import type { Suggestion } from './suggest.ts';
-import type { NewVersion } from './updates.ts';
+import type { InstallState, NewVersion } from './updates.ts';
 import type { EpisodeVoices, SpeakerCount, VoiceTurn } from './voices.ts';
 import type { Encoder, SuggestProgress, ThumbnailSize, TranscribeProgress, VoicesProgress } from './worker-api.ts';
 
@@ -288,6 +288,13 @@ export interface InvokeApi {
   'app:new-version': () => NewVersion | null;
   /** The user closed the notice about this version. */
   'app:dismiss-version': (version: string) => void;
+  /** How getting the newer version from inside the app stands (main/install.ts). */
+  'update:state': () => InstallState;
+  /** Downloads the newest release; follow it with the 'update:changed' event. */
+  'update:download': () => void;
+  'update:cancel': () => void;
+  /** Quits, installs the downloaded version and starts it. */
+  'update:install': () => void;
 
   /** How much disk the cache and downloaded tools take. */
   'storage:usage': () => StorageUsage;
@@ -332,6 +339,7 @@ export interface InvokeApi {
 /** Messages the main process pushes to the renderer. */
 export interface EventApi {
   'settings:changed': Settings;
+  'update:changed': InstallState;
   /** The user tried to close the window; the renderer decides what happens. */
   'app:close-requested': null;
   'transcribe:progress': { projectId: string; progress: TranscribeProgress };
@@ -393,6 +401,10 @@ export const INVOKE_CHANNELS = {
   'app:log-folder': true,
   'app:new-version': true,
   'app:dismiss-version': true,
+  'update:state': true,
+  'update:download': true,
+  'update:cancel': true,
+  'update:install': true,
   'storage:usage': true,
   'storage:clear': true,
   'storage:reveal': true,
@@ -412,6 +424,7 @@ export const INVOKE_CHANNELS = {
 
 export const EVENT_CHANNELS = {
   'settings:changed': true,
+  'update:changed': true,
   'app:close-requested': true,
   'transcribe:progress': true,
   'voices:progress': true,

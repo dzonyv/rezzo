@@ -31,7 +31,21 @@
     "open": "Open on GitHub",
     "setting": "Tell me about new versions",
     "on": "Yes",
-    "off": "No"
+    "off": "No",
+    "textInstall": "You have {{current}}. Only what changed is downloaded, and your projects and settings stay.",
+    "install": "Download and install",
+    "whatsNew": "What's new",
+    "downloading": "Downloading Rezzo <v>{{version}}</v>",
+    "progress": "{{done}} of {{total}}",
+    "left": "about {{left}} left",
+    "keepWorking": "You can keep working; it downloads in the background.",
+    "ready": "Rezzo <v>{{version}}</v> is ready",
+    "readyText": "It installs when you close Rezzo. Or now: Rezzo closes, installs the new version and starts again.",
+    "restart": "Restart and install",
+    "later": "Later",
+    "failed": "The download didn't work",
+    "failedText": "Check your internet connection and try again, or get the installer from GitHub.",
+    "retry": "Try again"
   },
   "editor": {
     "projectName": "Project name",

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CHECK_EVERY_MS, checkDue, compareVersions, parseVersion, versionOfRelease, versionToOffer } from './updates.ts';
+import { CHECK_EVERY_MS, checkDue, compareVersions, parseVersion, secondsLeft, versionOfRelease, versionToOffer } from './updates.ts';
 
 const release = (tag_name: string, extra: object = {}) => ({ tag_name, draft: false, prerelease: false, html_url: 'https://example.com/elsewhere', ...extra });
 
@@ -64,5 +64,16 @@ describe('when to ask', () => {
   it('asks again when the clock went back or the date is damaged', () => {
     expect(checkDue(new Date(now + 3_600_000).toISOString(), now)).toBe(true);
     expect(checkDue('yesterday', now)).toBe(true);
+  });
+});
+
+describe('download time left', () => {
+  const downloading = { phase: 'downloading', version: '0.2.0', transferred: 2_000_000, total: 10_000_000, bytesPerSecond: 400_000 } as const;
+  it('is what remains at the current speed', () => {
+    expect(secondsLeft(downloading)).toBe(20);
+  });
+  it('is unknown before the size or the speed is', () => {
+    expect(secondsLeft({ ...downloading, total: 0 })).toBeNull();
+    expect(secondsLeft({ ...downloading, bytesPerSecond: 0 })).toBeNull();
   });
 });

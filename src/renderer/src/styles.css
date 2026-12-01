@@ -533,6 +533,48 @@ button.version:hover:not(:disabled) {
   background: #ffe04d;
 }
 
+/* The download: a yellow bar, how much and how long, in figures. */
+.update-card .bar {
+  height: 6px;
+  border-radius: 999px;
+  background: var(--surface-3);
+  overflow: hidden;
+}
+
+.update-card .bar i {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: var(--accent);
+  transition: width 0.25s linear;
+}
+
+.update-card .progress {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 1.2em;
+  color: var(--text-dim);
+  font-family: var(--font-mono);
+  font-size: 12px;
+}
+
+/* The second, quieter action: a link beside the button. */
+.update-card a.quiet {
+  align-self: center;
+  color: var(--text-soft);
+  font-size: 13px;
+  font-weight: 600;
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+}
+
+.update-card a.quiet:hover {
+  color: var(--text);
+  text-decoration-thickness: 2px;
+}
+
 .update-card button.close {
   position: absolute;
   top: 8px;
