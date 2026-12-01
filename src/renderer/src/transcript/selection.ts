@@ -15,16 +15,18 @@ interface SelectionState {
   dragging: boolean;
   /** Whether the pointer moved to another word since it was pressed. */
   moved: boolean;
+  /** Goes up when something outside the transcript selects words, which it then scrolls to. */
+  reveal: number;
 }
 
-export const selectionStore = createStore<SelectionState>()(() => ({ anchor: null, focus: null, dragging: false, moved: false }));
+export const selectionStore = createStore<SelectionState>()(() => ({ anchor: null, focus: null, dragging: false, moved: false, reveal: 0 }));
 
 export function useSelection<T>(select: (s: SelectionState) => T): T {
   return useStore(selectionStore, select);
 }
 
 /** The selected words, first to last, or null. */
-export function selectedRange(s: SelectionState): { first: number; last: number } | null {
+export function selectedRange(s: Pick<SelectionState, 'anchor' | 'focus'>): { first: number; last: number } | null {
   if (s.anchor === null || s.focus === null) return null;
   return { first: Math.min(s.anchor, s.focus), last: Math.max(s.anchor, s.focus) };
 }
@@ -58,6 +60,11 @@ export function release(): 'click' | 'select' | null {
     return 'click';
   }
   return 'select';
+}
+
+/** Selects words `first` to `last` from elsewhere (a suggested clip), and has the transcript show them. */
+export function selectWords(first: number, last: number): void {
+  selectionStore.setState((s) => ({ anchor: first, focus: last, dragging: false, moved: true, reveal: s.reveal + 1 }));
 }
 
 export function clearSelection(): void {

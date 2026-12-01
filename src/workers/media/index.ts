@@ -1,6 +1,6 @@
 /**
- * The media worker: an Electron utility process that runs FFmpeg, ffprobe
- * and whisper.cpp and does anything CPU-heavy in JavaScript. The main
+ * The media worker: an Electron utility process that runs FFmpeg, ffprobe,
+ * whisper.cpp and llama.cpp and does anything CPU-heavy in JavaScript. The main
  * process talks to it with WorkerRequest/WorkerReply messages.
  */
 import type { MessagePortMain } from 'electron';
@@ -12,6 +12,7 @@ import { readLottieInfo } from './lottie-file.ts';
 import { makePreview } from './preview.ts';
 import { probe, probeAudio, probeVideo } from './probe.ts';
 import { makeThumbnail } from './thumbnail.ts';
+import { llamaDevices, suggest } from './suggest.ts';
 import { transcribe } from './transcribe.ts';
 import { diarize } from './voices.ts';
 import { makeOverlayFile, makeWorkingFile } from './working.ts';
@@ -38,6 +39,8 @@ const handlers: Handlers = {
   installTool: (ctx, id, dir) => install(tool(id), dir, { onProgress: ctx.progress, signal: ctx.signal }),
   transcribe: (ctx, request) => transcribe(ctx, request),
   diarize: (ctx, request) => diarize(ctx, request),
+  suggest: (ctx, request) => suggest(ctx, request),
+  llamaDevices: (ctx, llamaDir) => llamaDevices(llamaDir, ctx.signal),
   makePreview: (ctx, request) => makePreview(ctx, request),
   makeThumbnail: (ctx, request) => makeThumbnail(ctx, request),
   makeWorkingFile: (ctx, request) => makeWorkingFile(ctx, request),

@@ -56,7 +56,8 @@
     "undoWhat": "Undo: {{what}}",
     "redoWhat": "Redo: {{what}}",
     "close": "Close project",
-    "unsavedMarker": "Unsaved changes"
+    "unsavedMarker": "Unsaved changes",
+    "sideTabs": "Clips and suggestions"
   },
   "history": {
     "rename": "rename project",
@@ -132,7 +133,8 @@
     "coverInVideo": "cover in the video",
     "addCutout": "add cutout",
     "cutoutStyle": "cutout outline or glow",
-    "coverTemplate": "Cover template"
+    "coverTemplate": "Cover template",
+    "dismissSuggestion": "dismissed suggestion"
   },
   "files": {
     "project": "Rezzo project",
@@ -259,6 +261,46 @@
     "lasts": "{{length}} long",
     "new": "New clip",
     "newHelp": "Pick words in the transcript to make another clip"
+  },
+  "suggest": {
+    "tab": "Suggestions",
+    "title": "Suggested clips",
+    "help": "Rezzo reads the transcript and suggests stretches that could stand alone as a clip, each with a title.",
+    "download": "The first time, it downloads a language model of {{size}} and keeps it for the next episodes.",
+    "private": "It all runs on this computer; the transcript goes nowhere.",
+    "downloadAndStart": "Download and suggest",
+    "start": "Suggest clips",
+    "again": "Again",
+    "againHelp": "Read the episode again and suggest others",
+    "fromTranscript": "From the transcript, best first",
+    "stale": "The transcript or the voices changed after these were suggested. Their edges and titles may be off.",
+    "cancel": "Cancel",
+    "phase": {
+      "starting": "Starting…",
+      "download": "Downloading the model",
+      "load": "Loading the model",
+      "read": "Reading the episode",
+      "rank": "Putting them in order"
+    },
+    "amount": "{{done}} of {{total}}",
+    "parts": "{{done}} of {{total}} parts",
+    "left": "about {{time}} left",
+    "seconds": "{{n}} s",
+    "minutes": "{{n}} min",
+    "none": "Nothing in this episode stood out as a clip.",
+    "noMore": "No more suggestions. Again reads the episode and suggests others.",
+    "failed": "Couldn't suggest clips: {{detail}}",
+    "downloadFailed": "The language model couldn't be downloaded: {{detail}}",
+    "retry": "Try again",
+    "show": "Select these words in the transcript",
+    "at": "{{start}} · {{length}}",
+    "dismiss": "Dismiss suggestion",
+    "cpuTitle": "Without a graphics card",
+    "cpu": "No suitable graphics card was found, so the processor does this: about 7 minutes per hour of episode, against 1.5 with one.",
+    "selected": "Suggestion: {{duration}}",
+    "mark": "Suggestion: {{title}}",
+    "dismissShort": "Dismiss",
+    "progressLine": "{{what}} · {{left}}"
   },
   "clipEditor": {
     "name": "Clip name",

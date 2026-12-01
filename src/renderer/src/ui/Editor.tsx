@@ -13,6 +13,7 @@ import { ClipList } from './ClipList.tsx';
 import { EpisodeStrip } from './EpisodeStrip.tsx';
 import { ReplacementsDialog } from './ReplacementsDialog.tsx';
 import { SourcePanel } from './SourcePanel.tsx';
+import { SideTabs } from './SideTabs.tsx';
 import { TranscribePanel } from './TranscribePanel.tsx';
 import { VoicesPanel } from './VoicesPanel.tsx';
 
@@ -115,7 +116,7 @@ export function Editor() {
         {transcript}
         {episode && (
           <aside className="episode-clips">
-            <ClipList />
+            <SideTabs />
           </aside>
         )}
       </section>

@@ -84,11 +84,29 @@ Lottie animations are drawn by dotLottie Web 0.81.0 (`@lottiefiles/dotlottie-web
 
 - The list of ijekavian word forms and their ekavian ones (`src/renderer/src/ekavian/words.txt`, compiled into the app's code) is made from the Serbian Latin Hunspell dictionary that LibreOffice ships, by Milutin Smiljanić, at commit 5fe575db of https://github.com/LibreOffice/dictionaries (`sr/sr-Latn.dic` and `sr/sr-Latn.aff`). The dictionary is released under GNU LGPL 3 or later, MPL 2 or later, or GNU GPL 3 or later, at your choice; Rezzo uses it under the GPL 3 or later. `scripts/make-ekavian.mts` shows how the list is made from it.
 
+## Suggesting clips
+
+llama.cpp at release b12847 (MIT, Copyright (c) 2023-2026 The ggml authors, https://github.com/ggml-org/llama.cpp). The installer includes `llama-server` from the Windows x64 Vulkan build, with its libraries and the ggml backends for Vulkan and the CPU, in `tools/llama-vulkan`. The build also contains the LLVM OpenMP runtime (`libomp.dll`, Apache-2.0 WITH LLVM-exception, https://github.com/llvm/llvm-project), whose license ships next to it as `LICENSE-LLVM-OpenMP`. The release this comes from is https://github.com/ggml-org/llama.cpp/releases/tag/b12847.
+
+llama.cpp's license:
+
+> MIT License
+>
+> Copyright (c) 2023-2026 The ggml authors
+>
+> Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:
+>
+> The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.
+>
+> THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+
 ## Downloaded on first use, not included
 
-The first time you transcribe, Rezzo downloads these into `%LOCALAPPDATA%\Rezzo\tools`. They aren't part of the installer.
+Rezzo downloads these into `%LOCALAPPDATA%\Rezzo\tools` the first time they're needed. They aren't part of the installer.
 
-- whisper.cpp v1.9.5 (MIT). The CUDA build includes NVIDIA's CUDA runtime, which is covered by the NVIDIA CUDA EULA. The CPU build includes OpenBLAS (BSD-3-Clause).
+- whisper.cpp v1.9.5 (MIT), for transcribing. The CUDA build includes NVIDIA's CUDA runtime, which is covered by the NVIDIA CUDA EULA. The CPU build includes OpenBLAS (BSD-3-Clause).
 - The Whisper large-v3-turbo model, converted to ggml format (MIT).
+- For suggesting clips: the Qwen3.5 4B language model (Apache-2.0, the Qwen team, Alibaba Cloud), quantized to Q4_K_M in GGUF format by Unsloth (https://huggingface.co/unsloth/Qwen3.5-4B-GGUF).
+- On a computer without a GPU that llama.cpp can use: the CPU build of llama.cpp b12847 (MIT, as above, with the same LLVM OpenMP runtime).
 
 Exact URLs and checksums for everything above are in `tools.json` in the source repository.

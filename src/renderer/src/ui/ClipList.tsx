@@ -13,8 +13,9 @@ import { ClipThumb } from './ClipThumb.tsx';
  * with a picture from its start. On the episode screen the picture sits
  * beside the name and times; as a `strip` (beside an open clip) it sits
  * above them, and a last button leads to the transcript to make another.
+ * Under a tab named Clips it goes without its own heading (`titled`).
  */
-export function ClipList({ strip = false }: { strip?: boolean }) {
+export function ClipList({ strip = false, titled = true }: { strip?: boolean; titled?: boolean }) {
   const { t } = useTranslation();
   const clips = useProject((s) => s.project?.clips);
   const source = useProject((s) => s.project?.source);
@@ -24,7 +25,7 @@ export function ClipList({ strip = false }: { strip?: boolean }) {
 
   return (
     <section className={strip ? 'clip-list strip' : 'clip-list'}>
-      <h2>{t('clips.title')}</h2>
+      {titled && <h2>{t('clips.title')}</h2>}
       {sorted.length === 0 ? (
         <p className="dim">{t('clips.empty')}</p>
       ) : (

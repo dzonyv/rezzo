@@ -56,7 +56,8 @@
     "undoWhat": "Poništi: {{what}}",
     "redoWhat": "Ponovi: {{what}}",
     "close": "Zatvori projekat",
-    "unsavedMarker": "Nesačuvane izmene"
+    "unsavedMarker": "Nesačuvane izmene",
+    "sideTabs": "Klipovi i predlozi"
   },
   "history": {
     "rename": "promena naziva projekta",
@@ -132,7 +133,8 @@
     "coverInVideo": "naslovna u videu",
     "addCutout": "dodavanje isečene osobe",
     "cutoutStyle": "obrub ili sjaj isečene osobe",
-    "coverTemplate": "Šablon naslovne"
+    "coverTemplate": "Šablon naslovne",
+    "dismissSuggestion": "odbačen predlog"
   },
   "files": {
     "project": "Rezzo projekat",
@@ -259,6 +261,46 @@
     "lasts": "traje {{length}}",
     "new": "Novi klip",
     "newHelp": "Izaberi reči u transkriptu da napraviš još jedan klip"
+  },
+  "suggest": {
+    "tab": "Predlozi",
+    "title": "Predlozi klipova",
+    "help": "Rezzo pročita transkript i predloži delove koji bi mogli da stoje sami kao klip, sa naslovom.",
+    "download": "Prvi put preuzima jezički model od {{size}} i čuva ga za sledeće epizode.",
+    "private": "Sve radi na ovom računaru, transkript nikud ne ide.",
+    "downloadAndStart": "Preuzmi i predloži",
+    "start": "Predloži klipove",
+    "again": "Ponovo",
+    "againHelp": "Ponovo pročitaj epizodu i predloži druge",
+    "fromTranscript": "Iz transkripta, od najboljeg",
+    "stale": "Transkript ili glasovi su menjani posle predloga. Granice i naslovi možda kasne.",
+    "cancel": "Otkaži",
+    "phase": {
+      "starting": "Pokrećem…",
+      "download": "Preuzimam model",
+      "load": "Učitavam model",
+      "read": "Čitam epizodu",
+      "rank": "Ređam predloge"
+    },
+    "amount": "{{done}} od {{total}}",
+    "parts": "{{done}} od {{total}} delova",
+    "left": "još oko {{time}}",
+    "seconds": "{{n}} s",
+    "minutes": "{{n}} min",
+    "none": "Ništa u ovoj epizodi se nije izdvojilo kao klip.",
+    "noMore": "Nema više predloga. Ponovo čita epizodu i predlaže druge.",
+    "failed": "Predlozi nisu uspeli: {{detail}}",
+    "downloadFailed": "Jezički model nije mogao da se preuzme: {{detail}}",
+    "retry": "Pokušaj ponovo",
+    "show": "Izaberi ove reči u transkriptu",
+    "at": "{{start}} · {{length}}",
+    "dismiss": "Odbaci predlog",
+    "cpuTitle": "Bez grafičke kartice",
+    "cpu": "Nije pronađena odgovarajuća grafička kartica, pa ovo radi procesor, sporije: oko 7 minuta za sat epizode, sa grafičkom oko 1,5.",
+    "selected": "Predlog: {{duration}}",
+    "mark": "Predlog: {{title}}",
+    "dismissShort": "Odbaci",
+    "progressLine": "{{what}} · {{left}}"
   },
   "clipEditor": {
     "name": "Naziv klipa",

@@ -552,8 +552,18 @@ describe('project files', () => {
   });
 
   it('upgrades a format 20 file with its transcript left as Whisper wrote it', () => {
-    const { speech: _, ...old } = sample;
+    const { speech: _, suggestions: __, ...old } = sample;
     expect(parseProject(JSON.stringify({ ...old, format: 20 }))).toEqual(sample);
+  });
+
+  it('upgrades a format 21 file with no suggestions dismissed', () => {
+    const { suggestions: _, ...old } = sample;
+    expect(parseProject(JSON.stringify({ ...old, format: 21 }))).toEqual(sample);
+  });
+
+  it('keeps the dismissed suggestions', () => {
+    const p = { ...sample, suggestions: { dismissed: [{ start: 12.5, end: 60 }] } };
+    expect(parseProject(serializeProject(p))).toEqual(p);
   });
 
   it('keeps how Whisper wrote a word that was turned ekavian', () => {

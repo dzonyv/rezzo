@@ -14,6 +14,7 @@ import { ruleFor } from '../../../shared/replacements.ts';
 import { wordsOfText } from '../../../shared/transcript-edit.ts';
 import { useProject } from '../project/store.ts';
 import { useHeardVoices } from '../project/voices.ts';
+import { dismissSuggestion, isSuggestionSelection, makeClip, useSuggestions } from '../project/suggestions.ts';
 import { voiceColor, voiceLabel } from '../voice-colors.ts';
 import { voiceAt } from '../../../shared/voices.ts';
 import { confirmWord, editWord, joinWords } from '../project/transcript.ts';
@@ -21,7 +22,7 @@ import { isTypingTarget } from '../ui/focus.ts';
 import { acceptOffer, offerRule, openReplacements, useReplacements } from '../ui/replacements.ts';
 import { hitsStore } from './hits.ts';
 import { buildIndex, search, type Match } from './search.ts';
-import { clearSelection, enterWord, pressWord, release, selectedRange, useSelection } from './selection.ts';
+import { clearSelection, enterWord, pressWord, release, selectedRange, selectionStore, useSelection } from './selection.ts';
 import { startEditing, stopEditing, useEditing, type Finish } from './editing.ts';
 import { listeningStore, playAround, seekPaused, useListening } from './listening.ts';
 import { WordEditor } from './WordEditor.tsx';
@@ -41,7 +42,7 @@ export function TranscriptView({ transcript, source }: { transcript: Transcript;
   const anchor = useSelection((s) => s.anchor);
   const focus = useSelection((s) => s.focus);
   const dragging = useSelection((s) => s.dragging);
-  const selection = useMemo(() => selectedRange({ anchor, focus, dragging: false, moved: false }), [anchor, focus]);
+  const selection = useMemo(() => selectedRange({ anchor, focus }), [anchor, focus]);
   const pressedAt = useRef(0);
 
   const [query, setQuery] = useState('');
@@ -136,6 +137,15 @@ export function TranscriptView({ transcript, source }: { transcript: Transcript;
     shownForEdit.current = null;
     if (next >= 0 && next < length) startEditing(next);
   };
+
+  // Words selected from elsewhere (a suggested clip) are brought into view.
+  const reveal = useSelection((s) => s.reveal);
+  useEffect(() => {
+    const at = selectionStore.getState().anchor;
+    if (reveal > 0 && at !== null && flat.words[at]) virtualizer.scrollToIndex(flat.words[at].segment, { align: 'center' });
+    // Only when asked to: the words changing under the selection don't move the view.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [reveal, virtualizer]);
 
   // Bring the current search result into view.
   const currentMatch = matches[current];
@@ -400,6 +410,26 @@ function SelectionBar({ words, source }: { words: FlatWord[]; source: Source }) 
     fn();
     clearSelection();
   };
+  const focus = useSuggestions((s) => s.focus);
+  // The words of a suggestion, picked from its card or mark: dismiss it, or make it with its title.
+  if (!open && isSuggestionSelection(focus, words)) {
+    const suggestion = focus;
+    return (
+      <div className="selection-bar">
+        <span>{t('suggest.selected', { duration: formatDuration(range.end - range.start) })}</span>
+        <div className="spacer" />
+        <button type="button" onClick={done(() => dismissSuggestion(suggestion))}>
+          {t('suggest.dismissShort')}
+        </button>
+        <button type="button" className="primary" disabled={!fits} onClick={done(() => makeClip(suggestion))}>
+          {t('clips.create')}
+        </button>
+        <button type="button" onClick={clearSelection}>
+          {t('clips.clearSelection')}
+        </button>
+      </div>
+    );
+  }
   return (
     <div className="selection-bar">
       <span>{t('clips.selected', { count: words.length, duration: formatDuration(range.end - range.start) })}</span>
