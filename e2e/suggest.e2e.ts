@@ -143,9 +143,12 @@ afterAll(async () => {
 describe('suggested clips', () => {
   it('runs the model on the transcript, stops it and keeps the result', { timeout: 5 * 60_000 }, async () => {
     await suggestionsTab().click();
-    // The first-run card says what it does; the test's model needs no download.
+    // The first-run card says what it does. The test's model needs no download, but without a GPU (CI) the CPU build does.
+    type Rezzo = { rezzo: { invoke(channel: 'suggest:status'): Promise<SuggestStatus> } };
+    const { device, downloadBytes } = await page.evaluate(() => (globalThis as unknown as Rezzo).rezzo.invoke('suggest:status'));
+    expect(downloadBytes > 0).toBe(device === 'cpu');
     await page.getByRole('heading', { name: 'Suggested clips' }).waitFor();
-    await page.getByRole('button', { name: 'Suggest clips' }).click();
+    await page.getByRole('button', { name: downloadBytes > 0 ? 'Download and suggest' : 'Suggest clips' }).click();
     // This model finds nothing worth a clip; what matters is that the run ends well.
     await page.getByText('Nothing in this episode stood out as a clip.').waitFor({ timeout: 4 * 60_000 });
 
@@ -155,8 +158,6 @@ describe('suggested clips', () => {
     key = cached.key;
     await expect.poll(serversRunning).toBe(0);
     // Without a GPU it was the CPU build, downloaded just now; with one, the build that ships with the app.
-    type Rezzo = { rezzo: { invoke(channel: 'suggest:status'): Promise<SuggestStatus> } };
-    const { device } = await page.evaluate(() => (globalThis as unknown as Rezzo).rezzo.invoke('suggest:status'));
     expect(existsSync(path.join(dir, 'local', 'tools', 'llama-cpu', '.installed'))).toBe(device === 'cpu');
 
     // Opened again, the episode shows what the cache has, without the model.
