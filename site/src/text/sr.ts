@@ -314,7 +314,7 @@ export const sr = {
     privacy: [
       'Rezzo ne šalje nikakve podatke drugim sistemima na mreži, osim kad to korisnik ili osoba koja ga instalira i koristi izričito zatraži.',
       'Jedino što program sam preuzima su alati za transkripciju, kad prvi put pritisneš Transkribuj: whisper.cpp sa GitHuba i model za govor sa Hugging Facea. Za ta preuzimanja važe pravila privatnosti tih servisa. Video, transkript i klipovi ostaju na tvom računaru.',
-      'Ako pristaneš kad te početni ekran pita, program jednom dnevno, kad se pokrene, pita GitHub koja je verzija najnovija i javi ti kad izađe nova. Tada ništa ne preuzima, a proveru možeš da isključiš na početnom ekranu. I za to pitanje važe pravila privatnosti GitHuba.',
+      'Ako pristaneš kad te početni ekran pita, program jednom dnevno, kad se pokrene, pita GitHub koja je verzija najnovija i javi ti kad izađe nova. To možeš da isključiš na početnom ekranu. Novu verziju preuzima sa njenog izdanja na GitHubu tek kad pritisneš Preuzmi i instaliraj. I za ta pitanja važe pravila privatnosti GitHuba.',
     ],
     privacyEnglish: 'Na engleskom, kako SignPath traži:',
     githubPrivacy: 'Pravila privatnosti GitHuba',

@@ -307,7 +307,7 @@ export const en: Text = {
     privacyTitle: 'Privacy',
     privacy: [
       "The only thing the app downloads by itself is the transcription tools, the first time you press Transcribe: whisper.cpp from GitHub and the speech model from Hugging Face. Those services' privacy policies apply to those downloads. Your video, transcript and clips stay on your computer.",
-      "If you say yes when the home screen asks, the app also asks GitHub once a day, when it starts, which version is the newest, and tells you when there's a newer one. It downloads nothing then, and you can turn it off on the home screen. GitHub's privacy statement applies to that request too.",
+      "If you say yes when the home screen asks, the app also asks GitHub once a day, when it starts, which version is the newest, and tells you when there's a newer one. You can turn that off on the home screen. The new version is downloaded from its GitHub release only when you press Download and install. GitHub's privacy statement applies to these requests too.",
     ],
     privacyEnglish: '',
     githubPrivacy: "GitHub's privacy statement",
