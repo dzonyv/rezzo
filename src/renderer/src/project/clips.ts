@@ -8,10 +8,12 @@ import { projectStore } from './store.ts';
 const store = () => projectStore.getState();
 
 /** Makes a clip of these words, with captions in the default style, and opens it. */
-export function createClip(words: readonly Word[]): void {
+/** Makes a clip of the words and opens it; named `name`, or after its first words. */
+export function createClip(words: readonly Word[], name?: string): void {
   const source = store().project?.source;
   if (!source || words.length === 0) return;
   const clip = clipFromWords(words, source, undefined, defaultStyle());
+  if (name) clip.name = name;
   store().edit('history.createClip', (d) => void d.clips.push(clip));
   openClip(clip.id);
 }

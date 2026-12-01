@@ -13,7 +13,6 @@ import path from 'node:path';
 import {
   dropOverlaps,
   fitPick,
-  limitFor,
   picksOf,
   RANK_PROMPT,
   rankedOrder,
@@ -209,11 +208,15 @@ export async function suggest(ctx: JobContext, req: SuggestRequest): Promise<Sug
 
   report({ phase: 'load' });
   // Main stops the server itself if this worker is killed before it can (the app quitting).
-  const server = await startLlama(req.llamaDir, req.modelFile, ctx.signal, { onSpawn: (pid) => ctx.progress({ phase: 'server', pid } satisfies SuggestWorkerProgress) });
+  const server = await startLlama(req.llamaDir, req.modelFile, ctx.signal, { seed: req.seed, onSpawn: (pid) => ctx.progress({ phase: 'server', pid } satisfies SuggestWorkerProgress) });
   let answered = false;
   try {
     const picks: Candidate[] = [];
-    report({ phase: 'read', done: 0, total: windows.length });
+    const found = () => {
+      const kept = dropOverlaps(picks);
+      return suggestionsOf(kept, rankedOrder(null, kept));
+    };
+    report({ phase: 'read', done: 0, total: windows.length, found: [] });
     for (const [i, w] of windows.entries()) {
       const answer = await server.chat(WINDOW_PROMPT, windowText(w), WINDOW_SCHEMA, WINDOW_TOKENS, ctx.signal);
       answered = true;
@@ -221,7 +224,7 @@ export async function suggest(ctx: JobContext, req: SuggestRequest): Promise<Sug
         const fitted = fitPick(p, sentences);
         if (fitted) picks.push(fitted);
       }
-      report({ phase: 'read', done: i + 1, total: windows.length });
+      report({ phase: 'read', done: i + 1, total: windows.length, found: found() });
     }
     const kept = dropOverlaps(picks);
     let ranking: string | null = null;
@@ -233,7 +236,7 @@ export async function suggest(ctx: JobContext, req: SuggestRequest): Promise<Sug
         return null;
       });
     }
-    return suggestionsOf(kept, rankedOrder(ranking, kept), limitFor(req.duration));
+    return suggestionsOf(kept, rankedOrder(ranking, kept));
   } catch (e) {
     // Died on its first piece of work: likely the GPU, which the CPU build doesn't use. An answer it refused isn't.
     if (!answered && e instanceof LlamaError && e.died) throw new LlamaError('llama-wont-start', e.message, true);

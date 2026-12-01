@@ -46,8 +46,8 @@ export interface SuggestRequest {
   modelFile: string;
   /** The transcript's words with their voices (shared/suggest.ts voicedWords). */
   words: VoicedWord[];
-  /** The episode's length in seconds, for how many suggestions to keep. */
-  duration: number;
+  /** Seeds the model's sampling: the same one gives the same suggestions, another one others. */
+  seed: number;
 }
 
 /** One stretch of the source to convert into a working file. */
@@ -161,7 +161,8 @@ export type TranscribeProgress =
 export type SuggestProgress =
   | { phase: 'download'; received: number; total: number }
   | { phase: 'load' | 'rank' }
-  | { phase: 'read'; done: number; total: number };
+  /** `found`: the suggestions so far, best first by the model's scores, until they're put in order at the end. */
+  | { phase: 'read'; done: number; total: number; found: Suggestion[] };
 
 /** What the suggest job reports to main: its progress, and the llama-server it started, which main doesn't pass on. */
 export type SuggestWorkerProgress = SuggestProgress | { phase: 'server'; pid: number };

@@ -6,6 +6,7 @@ import { openClip } from '../clip/state.ts';
 import { formatDuration } from '../format.ts';
 import { playbackStore, seek, usePlayback } from '../player/playback.ts';
 import { useHeardVoices } from '../project/voices.ts';
+import { isFocused, showSuggestion, useShownSuggestions, useSuggestions } from '../project/suggestions.ts';
 import { useHits } from '../transcript/hits.ts';
 import { voiceColor } from '../voice-colors.ts';
 
@@ -13,8 +14,8 @@ import { voiceColor } from '../voice-colors.ts';
 const STEP_SECONDS = 5;
 
 /**
- * The whole episode across the bottom of the episode screen: the clips on
- * top, and under them who talks when, where the search found something,
+ * The whole episode across the bottom of the episode screen: the suggested
+ * clips and the clips on top, and under them who talks when, where the search found something,
  * and the playhead. Press or drag on it to go somewhere.
  */
 export function EpisodeStrip({ duration, clips }: { duration: number; clips: readonly Clip[] }) {
@@ -33,6 +34,7 @@ export function EpisodeStrip({ duration, clips }: { duration: number; clips: rea
   if (!(duration > 0)) return null;
   return (
     <section className="episode-strip" aria-label={t('strip.title')}>
+      <SuggestionMarks duration={duration} />
       <ClipMarks clips={clips} duration={duration} />
       <div
         ref={lane}
@@ -94,6 +96,29 @@ const ClipMarks = memo(function ClipMarks({ clips, duration }: { clips: readonly
     </div>
   );
 });
+
+/** The suggestions shown in the Suggestions tab, dashed above the clips; one selects its words and shows its card. */
+function SuggestionMarks({ duration }: { duration: number }) {
+  const { t } = useTranslation();
+  const shown = useShownSuggestions();
+  const focus = useSuggestions((s) => s.focus);
+  if (shown.length === 0) return null;
+  return (
+    <div className="strip-suggestions">
+      {shown.map((s) => (
+        <button
+          key={`${s.start}-${s.end}`}
+          type="button"
+          className={isFocused(focus, s) ? 'on' : undefined}
+          style={span(s.start, s.end, duration)}
+          aria-label={t('suggest.mark', { title: s.title })}
+          title={s.title}
+          onClick={() => showSuggestion(s)}
+        />
+      ))}
+    </div>
+  );
+}
 
 /** Who talks when, one block per turn in the voice's colour. Drawn again only when the turns change. */
 const Turns = memo(function Turns({ turns, duration }: { turns: readonly VoiceTurn[]; duration: number }) {

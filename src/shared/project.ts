@@ -22,7 +22,7 @@ import { MAX_TEXT_CHARS, textStyleSchema } from './text-style.ts';
 import { speakerCountSchema, speakerPickSchema, voiceEditSchema } from './voices.ts';
 
 /** Bumped when the file format changes in a way older files need migrating for. */
-export const PROJECT_FORMAT = 21;
+export const PROJECT_FORMAT = 22;
 export const PROJECT_EXTENSION = 'rezzo';
 
 /**
@@ -530,6 +530,8 @@ export const projectSchema = z
     }),
     /** How the transcript is written for anyone whose voice has no choice of its own (see ekavian.ts). */
     speech: z.enum(['ekavian', 'asSpoken']),
+    /** Suggested clips the user dismissed, so they don't come back (see suggest.ts). The suggestions themselves live in the cache. */
+    suggestions: z.object({ dismissed: z.array(z.object({ start: seconds, end: seconds })) }),
   })
   .refine((p) => new Set(p.assets.map((a) => a.id)).size === p.assets.length, 'asset ids are unique')
   .refine((p) => {
@@ -545,7 +547,7 @@ export const projectSchema = z
 export type Project = z.infer<typeof projectSchema>;
 
 export function newProject(name: string, id: string = crypto.randomUUID()): Project {
-  return { format: PROJECT_FORMAT, id, name, source: null, transcript: null, clips: [], assets: [], voices: { count: 'auto', edits: [], picks: [] }, speech: 'ekavian' };
+  return { format: PROJECT_FORMAT, id, name, source: null, transcript: null, clips: [], assets: [], voices: { count: 'auto', edits: [], picks: [] }, speech: 'ekavian', suggestions: { dismissed: [] } };
 }
 
 /** The asset with this id, or undefined. */
@@ -598,6 +600,8 @@ const MIGRATIONS: Record<number, (old: Record<string, unknown>) => Record<string
   19: (old) => old,
   // Format 21 turned ijekavian words ekavian. Transcripts made before it stay as they were.
   20: (old) => ({ ...old, speech: 'asSpoken' }),
+  // Format 22 kept the suggested clips the user dismissed.
+  21: (old) => ({ ...old, suggestions: { dismissed: [] } }),
 };
 
 /** A clip from before format 18, its cover (if it has one) kept out of the exported video. */

@@ -63,6 +63,8 @@ export interface SuggestRequest {
   transcript: Transcript;
   /** The voices' turns with the user's corrections; null before they're known. */
   turns: VoiceTurn[] | null;
+  /** Read the episode again even when the cache has suggestions for it, for different ones. */
+  fresh?: boolean;
 }
 
 export type SuggestResult =
