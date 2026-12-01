@@ -78,6 +78,15 @@ extraResources:
     to: licenses/fonts/ui
     filter:
       - '*/OFL.txt'
+# Where the app looks for a newer version (src/main/install.ts). With this the build also
+# writes resources/app-update.yml into the app, and latest.yml and a .blockmap next to the
+# installer, which the release workflow uploads. It never publishes on its own: the workflow
+# passes --publish never. Once the installer is signed, add win.signtoolOptions.publisherName,
+# so an update must be signed by the same publisher.
+publish:
+  provider: github
+  owner: dzonyv
+  repo: rezzo
 win:
   icon: resources/icon.png
   target:

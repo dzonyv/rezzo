@@ -31,7 +31,21 @@
     "open": "Otvori na GitHubu",
     "setting": "Javi mi za nove verzije",
     "on": "Da",
-    "off": "Ne"
+    "off": "Ne",
+    "textInstall": "Ti imaš {{current}}. Preuzima se samo ono što se promenilo, a projekti i podešavanja ostaju.",
+    "install": "Preuzmi i instaliraj",
+    "whatsNew": "Šta je novo",
+    "downloading": "Preuzimam Rezzo <v>{{version}}</v>",
+    "progress": "{{done}} od {{total}}",
+    "left": "još oko {{left}}",
+    "keepWorking": "Možeš da radiš dalje; preuzimanje ide u pozadini.",
+    "ready": "Rezzo <v>{{version}}</v> je spreman",
+    "readyText": "Instaliraće se kad zatvoriš program. Ili odmah: Rezzo se zatvori, instalira novu verziju i ponovo pokrene.",
+    "restart": "Ponovo pokreni i instaliraj",
+    "later": "Kasnije",
+    "failed": "Preuzimanje nije uspelo",
+    "failedText": "Proveri internet i pokušaj ponovo, ili preuzmi instalater sa GitHuba.",
+    "retry": "Pokušaj ponovo"
   },
   "editor": {
     "projectName": "Naziv projekta",

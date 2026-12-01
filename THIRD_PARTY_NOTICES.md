@@ -53,6 +53,13 @@ These are compiled into the app's code:
 | Zod | 4.6.7 | MIT |
 | MP4Box.js | 2.5.0 | BSD-3-Clause |
 | TanStack Virtual | 3.14.24 | MIT |
+| electron-updater, builder-util-runtime | 6.8.11, 9.7.0 | MIT |
+| js-yaml | 4.3.2 | MIT |
+| semver | 7.7.4 | ISC |
+| fs-extra, graceful-fs, jsonfile, universalify | 10.1.0, 4.2.11, 6.2.1, 2.0.1 | MIT, ISC, MIT, MIT |
+| lazy-val, lodash.isequal, lodash.escaperegexp | 1.0.5, 4.5.0, 4.1.2 | MIT |
+| debug, ms, supports-color, has-flag | 4.4.3, 2.1.3, 7.2.0, 4.0.0 | MIT |
+| sax | 1.6.1 | BlueOak-1.0.0 |
 
 ## Lottie player
 
