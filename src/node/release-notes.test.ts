@@ -31,6 +31,12 @@ describe('release notes', () => {
     expect(sh).toContain('SHA256SUMS.txt');
   });
 
+  it('tells people on 0.1.0, which has no updater, to install by hand once, in both languages', () => {
+    const [en, sh] = parts(releaseNotes(release.version, { installer, signed: true }));
+    expect(en).toContain("0.1.0 can't, so if you have it, download this installer and run it by hand");
+    expect(sh).toContain('Verzija 0.1.0 to ne može, pa ako je imaš, ovaj put ručno preuzmi instaler');
+  });
+
   it('says what to do about SmartScreen while the installer is unsigned: in Serbian, and in English through the README', () => {
     const [en, sh] = parts(releaseNotes(release.version, { installer, signed: false }));
     expect(en).toContain('https://github.com/dzonyv/rezzo#download');

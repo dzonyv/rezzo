@@ -21,6 +21,9 @@ export interface InstallerFacts {
  * English copy to keep up to date. Once the installer is signed, neither
  * part mentions SmartScreen.
  *
+ * 0.1.0 had no way to install an update, so both parts tell its users to
+ * run the installer by hand once; later versions update from the home screen.
+ *
  * The checksum is in SHA256SUMS.txt next to the installer, not here: a
  * rebuild replaces that file but leaves this text as it was.
  *
@@ -40,6 +43,8 @@ export function releaseNotes(version: string, { installer, signed }: InstallerFa
     '',
     `Download \`${installer}\` and run it. It installs for your user and doesn't need administrator rights. \`SHA256SUMS.txt\` has its SHA-256, to check the download by.`,
     '',
+    "Rezzo 0.1.1 and newer download and install the next version from the home screen, once the check for new versions is on. 0.1.0 can't, so if you have it, download this installer and run it by hand this once. It installs over 0.1.0 and keeps your projects and settings.",
+    '',
     ...unsigned("The installer isn't signed yet, so Windows SmartScreen warns you the first time. The [README](https://github.com/dzonyv/rezzo#download) says what to click."),
     signingPolicy,
     '',
@@ -50,6 +55,8 @@ export function releaseNotes(version: string, { installer, signed }: InstallerFa
     '## Instalacija',
     '',
     `Preuzmi \`${installer}\` i pokreni ga. Instalira se samo za tvog korisnika i ne traži administratorska prava. U \`SHA256SUMS.txt\` je njegov SHA-256, za proveru preuzetog fajla.`,
+    '',
+    'Od verzije 0.1.1 Rezzo sam preuzima i instalira novu verziju sa početnog ekrana, kad je uključena provera novih verzija. Verzija 0.1.0 to ne može, pa ako je imaš, ovaj put ručno preuzmi instaler i pokreni ga. Instalira se preko 0.1.0, a projekti i podešavanja ostaju.',
     '',
     // The dialog's buttons are named in the language Windows is set to, so they're described, with the English names.
     ...unsigned(

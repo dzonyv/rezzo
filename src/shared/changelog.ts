@@ -13,6 +13,23 @@ export interface Release {
  */
 export const CHANGELOG: Release[] = [
   {
+    version: '0.1.1',
+    changes: {
+      en: [
+        'Rezzo can tell you when a newer version is out. It asks first, and if you say yes it checks GitHub once a day when it starts.',
+        'A newer version downloads and installs from the home screen. Only what changed is downloaded, and your projects and settings stay.',
+        'Suggested clips: a language model on your own computer reads the transcript and suggests parts that could stand alone as a clip, each with a title. It is downloaded the first time (2.7 GB) and runs on the graphics card, or more slowly on the processor if there is no suitable card.',
+        "Suggestions are shown as cards and as marks on the episode strip. A card selects its words in the transcript or makes the clip in one click, and a suggestion you dismiss doesn't come back.",
+      ],
+      sh: [
+        'Rezzo može da ti javi kad izađe nova verzija. Prvo pita, a ako kažeš da, jednom dnevno, kad se pokrene, proveri na GitHubu.',
+        'Nova verzija se preuzima i instalira sa početnog ekrana. Preuzima se samo ono što se promenilo, a projekti i podešavanja ostaju.',
+        'Predlozi klipova: jezički model na tvom računaru pročita transkript i predloži delove koji bi mogli da stoje sami kao klip, svaki sa naslovom. Preuzima se prvi put (2,7 GB) i radi na grafičkoj kartici, ili sporije na procesoru ako odgovarajuće kartice nema.',
+        'Predlozi se vide kao kartice i kao oznake na traci epizode. Sa kartice se jednim klikom izaberu reči u transkriptu ili napravi klip, a predlog koji odbaciš se ne vraća.',
+      ],
+    },
+  },
+  {
     version: '0.1.0',
     changes: {
       en: [
