@@ -4,24 +4,54 @@ on:
   push:
     branches: [main]
   pull_request:
+  # Runs everything, the packaged e2e too, on any branch: Actions > CI > Run workflow.
+  workflow_dispatch:
 
+# A new push to a pull request cancels the run for the push before it.
+# Every commit on main gets its own run.
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+# Almost all the time goes to the two e2e suites, which run one file at a
+# time, so each suite is split by file across two runners (vitest --shard).
 jobs:
   check:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 24
-          cache: npm
-      - run: npm ci
-      # npm doesn't always run Electron's install script; this fetches the binary if it's missing.
-      - run: node node_modules/electron/install.js
+      - uses: ./.github/actions/setup
       - run: npm run lint
       - run: npm run typecheck
       - run: npm test
+
+  e2e:
+    name: e2e (${{ matrix.shard }}/2)
+    runs-on: windows-latest
+    strategy:
+      # One failing shard doesn't stop the other, so a run shows every failure.
+      fail-fast: false
+      matrix:
+        shard: [1, 2]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup
       - run: npm run fetch-tools
-      - run: npm run test:e2e
-      # The same tests against the packaged app, as the installer lays it out.
+      - run: npm run test:e2e -- --shard=${{ matrix.shard }}/2
+
+  # The same tests against the packaged app, as the installer lays it out.
+  # Not on pull requests: on main, by hand, and in the release workflow.
+  e2e-packaged:
+    name: e2e packaged (${{ matrix.shard }}/2)
+    if: github.event_name != 'pull_request'
+    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup
+      - run: npm run fetch-tools
       - run: npm run pack
-      - run: npm run test:e2e:packaged
+      - run: npm run test:e2e:packaged -- --shard=${{ matrix.shard }}/2
