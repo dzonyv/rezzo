@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { CHANGELOG } from '../shared/changelog.ts';
-import { releaseNotes } from './release-notes.ts';
+import { mentionsManualUpdate, releaseNotes } from './release-notes.ts';
 
 const release = CHANGELOG[0]!;
 const installer = `Rezzo-Setup-${release.version}.exe`;
@@ -31,10 +31,14 @@ describe('release notes', () => {
     expect(sh).toContain('SHA256SUMS.txt');
   });
 
-  it('tells people on 0.1.0, which has no updater, to install by hand once, in both languages', () => {
-    const [en, sh] = parts(releaseNotes(release.version, { installer, signed: true }));
-    expect(en).toContain("0.1.0 can't, so if you have it, download this installer and run it by hand");
-    expect(sh).toContain('Verzija 0.1.0 to ne može, pa ako je imaš, ovaj put ručno preuzmi instaler');
+  it('tells people on 0.1.0, which has no updater, to install by hand, in both languages, until 0.2.0', () => {
+    const install = (part: string) => part.slice(part.indexOf('## Inst'));
+    const [en, sh] = parts(releaseNotes('0.1.1', { installer: 'Rezzo-Setup-0.1.1.exe', signed: true }));
+    expect(install(en)).toContain('0.1.0');
+    expect(install(sh)).toContain('0.1.0');
+    expect(mentionsManualUpdate('0.1.9')).toBe(true);
+    expect(mentionsManualUpdate('0.2.0')).toBe(false);
+    expect(mentionsManualUpdate('1.0.0')).toBe(false);
   });
 
   it('says what to do about SmartScreen while the installer is unsigned: in Serbian, and in English through the README', () => {
