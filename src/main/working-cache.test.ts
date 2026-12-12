@@ -7,6 +7,8 @@ import { WORKING_VERSION, workingFileName } from '../shared/working.ts';
 import { prune } from './working-cache.ts';
 
 let lockedFile: string | undefined;
+const { log } = vi.hoisted(() => ({ log: vi.fn() }));
+vi.mock('./log.ts', () => ({ log }));
 
 vi.mock(import('node:fs/promises'), async (importOriginal) => {
   const fs = await importOriginal();
@@ -27,6 +29,7 @@ beforeEach(async () => {
 
 afterEach(async () => {
   lockedFile = undefined;
+  log.mockClear();
   await rm(dir, { recursive: true, force: true });
 });
 
@@ -70,6 +73,7 @@ describe('prune', () => {
     lockedFile = path.join(dir, busy);
     await prune(dir, WORKING_VERSION, 1);
     expect((await readdir(dir)).sort()).toEqual([busy, recent].sort());
+    expect(log).toHaveBeenCalledWith('warn', 'cache', `left ${busy} for the next clean-up: EBUSY`);
 
     lockedFile = undefined;
     await prune(dir, WORKING_VERSION, 1);

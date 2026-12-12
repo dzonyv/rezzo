@@ -7,6 +7,7 @@ import path from 'node:path';
 import type { FrameRate } from '../shared/frames.ts';
 import { analysisFileOf } from '../shared/analysis.ts';
 import { parseWorkingFileName, spanCovers, workingFileVersion, type WorkingSpan } from '../shared/working.ts';
+import { log } from './log.ts';
 
 export interface CachedFile {
   file: string;
@@ -40,7 +41,11 @@ export async function findCovering(dir: string, version: number, rate: FrameRate
 const ANALYSIS_SUFFIX = /\.analysis\.v\d+\.json$/;
 
 // A file in use can wait for the next prune. It mustn't interrupt a clip or export.
-const removeCachedFile = (file: string): Promise<void> => rm(file, { force: true }).catch(() => {});
+// The log names only the cache file (frames and version), never the folder, which holds the user's name.
+const removeCachedFile = (file: string): Promise<void> =>
+  rm(file, { force: true }).catch((e: unknown) => {
+    log('warn', 'cache', `left ${path.basename(file)} for the next clean-up: ${(e as NodeJS.ErrnoException).code ?? String(e)}`);
+  });
 
 /**
  * Files of another conversion version, with the analysis beside them: no
