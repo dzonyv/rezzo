@@ -92,10 +92,14 @@ export async function saveCover(clip: Clip, format: CoverFormat): Promise<void> 
   const player = currentPlayer();
   if (!player) return;
   try {
-    const assets = coverAssets(clip, projectStore.getState().project?.assets ?? []);
+    const project = projectStore.getState().project;
+    if (!project?.source) return;
+    const assets = coverAssets(clip, project.assets);
+    const inputs = [project.source.path, ...project.assets.map((a) => a.path)];
     const bytes = await encodeCover(await withSpareDecoder(() => drawCover(clip, assets, player.file, player.media)), format);
-    const saved = await window.rezzo.invoke('cover:save', clip.name || i18n.t('clips.untitled'), format, bytes);
-    if (saved) notify('info', i18n.t('cover.saved', { file: saved.split(/[\\/]/).pop() }));
+    const saved = await window.rezzo.invoke('cover:save', clip.name || i18n.t('clips.untitled'), format, bytes, inputs);
+    if (saved?.ok) notify('info', i18n.t('cover.saved', { file: saved.path.split(/[\\/]/).pop() }));
+    else if (saved) notify('error', i18n.t('files.inputConflict'));
   } catch (e) {
     if (e instanceof MissingFilesError) notify('error', i18n.t('cover.missing', { names: e.names.join(', ') }));
     else notify('error', i18n.t('errors.unexpected', { detail: e instanceof Error ? e.message : String(e) }));

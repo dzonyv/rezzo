@@ -4,7 +4,7 @@ import { newProject, type Project } from '../../../shared/project.ts';
 vi.mock('../export/state.ts', () => ({ isExporting: () => false, cancelExport: async () => {} }));
 vi.mock('./transcription.ts', () => ({ cancelTranscription: () => {} }));
 
-const { openProject, save, settleUnsaved } = await import('./actions.ts');
+const { closeProject, closeWindow, openProject, save, settleUnsaved } = await import('./actions.ts');
 const { promptStore } = await import('../ui/prompts.ts');
 const { isDirty, projectStore } = await import('./store.ts');
 
@@ -108,6 +108,22 @@ describe('save', () => {
 });
 
 describe('opening the project that is already open', () => {
+  it('keeps edits made while rereading the saved file', async () => {
+    const a = newProject('a');
+    state().load(a, A);
+    rename('first edit');
+    answerUnsaved('save');
+    invoke.mockResolvedValueOnce({ ok: true, path: A, project: a })
+      .mockResolvedValueOnce({ ok: true, path: A })
+      .mockImplementationOnce(async () => {
+        rename('while rereading');
+        return { ok: true, path: A, project: a };
+      });
+    await openProject(A);
+    expect(state().project?.name).toBe('while rereading');
+    expect(isDirty(state())).toBe(true);
+  });
+
   it('loads what was just saved, not what was read before the save', async () => {
     const a = newProject('a');
     disk.set(A, a);
@@ -133,6 +149,26 @@ describe('opening the project that is already open', () => {
 });
 
 describe('settling unsaved work', () => {
+  it.each([closeProject, closeWindow, () => openProject(B)])('asks again when an edit lands during the save on exit (%#)', async (leave) => {
+    state().load(newProject('a'), A);
+    disk.set(B, newProject('b'));
+    rename('first edit');
+    answerUnsaved('save');
+    const normal = invoke.getMockImplementation()!;
+    invoke.mockImplementation(async (channel, ...args) => {
+      if (channel === 'project:save') {
+        rename('later edit');
+        answerUnsaved('cancel');
+      }
+      return normal(channel, ...args);
+    });
+    await leave();
+    expect(disk.get(A)?.name).toBe('first edit');
+    expect(state().project?.name).toBe('later edit');
+    expect(isDirty(state())).toBe(true);
+    expect(invoke).not.toHaveBeenCalledWith('app:close');
+  });
+
   it('takes the value of the field being typed in before deciding nothing changed', async () => {
     state().load(newProject('a'), A);
     doc.activeElement = new HTMLElement(() => rename('typed'));

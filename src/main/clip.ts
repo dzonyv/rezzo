@@ -14,6 +14,9 @@ import { cacheDir } from './paths.ts';
 import { callWorker } from './worker-host.ts';
 import { findCovering, prune } from './working-cache.ts';
 import { logFailure } from './log.ts';
+import { checkEpisode } from './episode.ts';
+import { getSettings } from './settings.ts';
+import { translate } from '../shared/translate.ts';
 
 /** Working files kept per source; older ones are deleted. */
 const KEEP = 20;
@@ -41,6 +44,9 @@ export async function ensureWorkingFile(
   range: { start: number; end: number },
   options: { signal?: AbortSignal; onProgress?: (fraction: number) => void } = {},
 ): Promise<{ file: string; span: WorkingSpan }> {
+  // Even a cache hit must belong to the episode still on disk.
+  const status = await checkEpisode(source, options.signal);
+  if (status !== 'ok') throw new Error(translate((await getSettings()).uiLanguage, `episode.${status}`, { path: source.path }));
   // A file made for this clip before it was trimmed, or for an overlapping clip.
   const cached = await cachedWorkingFile(source, range);
   if (cached) return cached;
@@ -54,6 +60,7 @@ export async function ensureWorkingFile(
     'makeWorkingFile',
     [{
       sourcePath: source.path,
+      fingerprint: source.fingerprint,
       start: spanStart(span),
       duration: spanEnd(span) - spanStart(span),
       frameRate: rate,

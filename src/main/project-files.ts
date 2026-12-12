@@ -3,6 +3,7 @@
  * copies of unsaved work.
  */
 import { app, dialog, type BrowserWindow } from 'electron';
+import { createHash } from 'node:crypto';
 import { mkdir, readdir, readFile, rm } from 'node:fs/promises';
 import path from 'node:path';
 import { z } from 'zod';
@@ -116,7 +117,7 @@ export async function openProject(file: string): Promise<OpenResult> {
   }
 }
 
-export async function saveProject(project: unknown, file: string): Promise<SaveResult> {
+export async function saveProject(project: unknown, file: string, previous: string | null = file): Promise<SaveResult> {
   if (path.extname(file).toLowerCase() !== `.${PROJECT_EXTENSION}`) {
     return { ok: false, error: 'write-failed', detail: `not a .${PROJECT_EXTENSION} file` };
   }
@@ -129,7 +130,7 @@ export async function saveProject(project: unknown, file: string): Promise<SaveR
     return { ok: false, error: 'write-failed', detail: String(e) };
   }
   await remember(file, valid.name);
-  await discardRecovery(valid.id);
+  await discardRecovery(valid.id, previous);
   return { ok: true, path: file };
 }
 
@@ -160,7 +161,15 @@ const recoverySchema = z.object({
   savedAt: z.string(),
   project: z.unknown(),
 });
-const recoveryFile = (id: string) => path.join(recoveryDir(), `${id}.json`);
+
+// Save As and copies made outside Rezzo can share a project id. Keep their recovery slots separate.
+function recoveryFile(id: string, filePath: string | null): string {
+  const slot = filePath === null ? 'unsaved' : createHash('sha256').update(fileKey(filePath)).digest('hex');
+  return path.join(recoveryDir(), `${id}.${slot}.json`);
+}
+
+// Copies from before paths were checked still restore as never saved.
+const checkedPath = (copy: z.infer<typeof recoverySchema>) => copy.pathChecked ? copy.filePath : null;
 
 /** Keeps a copy of unsaved work so a crash doesn't lose it. */
 export async function autosave(project: unknown, filePath: string | null): Promise<void> {
@@ -170,12 +179,22 @@ export async function autosave(project: unknown, filePath: string | null): Promi
   if (filePath !== null && !(await isGranted(filePath))) throw new Error('Not a project file the user chose');
   await mkdir(recoveryDir(), { recursive: true });
   const copy: z.infer<typeof recoverySchema> = { filePath, pathChecked: true, savedAt: new Date().toISOString(), project: valid };
-  await writeFileAtomic(recoveryFile(valid.id), JSON.stringify(copy));
+  await writeFileAtomic(recoveryFile(valid.id, filePath), JSON.stringify(copy));
 }
 
-export async function discardRecovery(id: string): Promise<void> {
-  if (!z.uuid().safeParse(id).success) return;
-  await rm(recoveryFile(id), { force: true });
+export async function discardRecovery(id: string, filePath: string | null): Promise<void> {
+  if (!z.uuid().safeParse(id).success || (filePath !== null && typeof filePath !== 'string')) return;
+  const file = recoveryFile(id, filePath);
+  await rm(file, { force: true });
+  // Older versions used just the id. Only remove an old copy if it belongs to this file.
+  const legacy = path.join(recoveryDir(), `${id}.json`);
+  let copy: z.infer<typeof recoverySchema>;
+  try {
+    copy = recoverySchema.parse(JSON.parse(await readFile(legacy, 'utf8')));
+  } catch {
+    return;
+  }
+  if (recoveryFile(id, checkedPath(copy)) === file) await rm(legacy, { force: true });
 }
 
 /** Unsaved work left behind by a crash. Damaged copies are skipped. */
@@ -186,21 +205,23 @@ export async function recoveredProjects(): Promise<RecoveredProject[]> {
   } catch {
     return [];
   }
-  const found: RecoveredProject[] = [];
+  const found = new Map<string, RecoveredProject>();
   for (const name of names.filter((n) => n.endsWith('.json'))) {
     try {
       const copy = recoverySchema.parse(JSON.parse(await readFile(path.join(recoveryDir(), name), 'utf8')));
       // Through the upgrades: a copy from before an update is still someone's work.
       const project = parseProject(JSON.stringify(copy.project));
       rememberFiles(project);
-      // A copy from before paths were checked comes back as a project never saved, and asks where to save.
-      const filePath = copy.pathChecked ? copy.filePath : null;
+      const filePath = checkedPath(copy);
       if (filePath) grant(filePath);
-      found.push({ filePath, savedAt: copy.savedAt, project });
+      // A restored legacy copy may since have been autosaved under its new name.
+      const key = recoveryFile(project.id, filePath);
+      const previous = found.get(key);
+      if (!previous || previous.savedAt < copy.savedAt) found.set(key, { filePath, savedAt: copy.savedAt, project });
     } catch {
       // A half-written copy, or one from a newer version; nothing to offer.
     }
   }
-  return found.sort((a, b) => b.savedAt.localeCompare(a.savedAt));
+  return [...found.values()].sort((a, b) => b.savedAt.localeCompare(a.savedAt));
 }
 

@@ -178,6 +178,15 @@ describe('export', () => {
   let frames: Buffer[];
   let yuv: Buffer[];
 
+  it('refuses the episode itself as the destination even after overwrite confirmation', async () => {
+    const video = path.join(dir, 'numbered.mp4');
+    const original = await readFile(video);
+    await exportFromList('Kratki', video);
+    await expect.poll(() => page.locator('.export-error').textContent()).toContain('Choose another name');
+    await page.locator('.export-dialog').getByRole('button', { name: 'Close', exact: true }).click();
+    expect((await readFile(video)).equals(original)).toBe(true);
+  });
+
   it('writes the clip and says so', async () => {
     await exportFromList('Kratki', out());
     await page.getByRole('heading', { name: 'Clip exported' }).waitFor({ timeout: 60_000 });

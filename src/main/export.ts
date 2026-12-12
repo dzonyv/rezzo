@@ -27,6 +27,7 @@ import { getSettings, rememberExportDir } from './settings.ts';
 import { callWorker } from './worker-host.ts';
 import { safeFileName } from '../node/files.ts';
 import { logFailure } from './log.ts';
+import { assertOutputPath, InputConflictError } from './output-path.ts';
 
 /** One export at a time. */
 let running: AbortController | undefined;
@@ -102,7 +103,7 @@ export function cancelExport(): void {
   running?.abort();
 }
 
-export async function startExport(win: BrowserWindow, sourceArg: unknown, clipArg: unknown, assetsArg: unknown): Promise<ExportResult | null> {
+export async function startExport(win: BrowserWindow, sourceArg: unknown, clipArg: unknown, assetsArg: unknown, inputPaths: unknown): Promise<ExportResult | null> {
   const source = sourceSchema.parse(sourceArg);
   const clip = clipSchema.parse(clipArg);
   const assets = z.array(assetSchema).parse(assetsArg);
@@ -120,6 +121,7 @@ export async function startExport(win: BrowserWindow, sourceArg: unknown, clipAr
   try {
     const out = await chooseExportFile(win, clip.name);
     if (!out) return null;
+    await assertOutputPath(out, [source.path, ...assets.map((a) => a.path), ...z.array(z.string()).parse(inputPaths)]);
 
     const progress = (fraction: number) => {
       if (!sender.isDestroyed()) sender.send('export:prepare-progress', { fraction });
@@ -166,7 +168,7 @@ export async function startExport(win: BrowserWindow, sourceArg: unknown, clipAr
     return { ok: true, path: out, seconds: (performance.now() - started) / 1000, encoder };
   } catch (e) {
     if (abort.signal.aborted) return { ok: false, error: 'cancelled' };
-    logFailure('export', e);
+    if (!(e instanceof InputConflictError)) logFailure('export', e);
     return { ok: false, error: 'failed', detail: e instanceof Error ? e.message : String(e) };
   } finally {
     sender.off('destroyed', gone);

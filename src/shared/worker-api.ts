@@ -53,6 +53,7 @@ export interface SuggestRequest {
 /** One stretch of the source to convert into a working file. */
 export interface WorkingFileRequest {
   sourcePath: string;
+  fingerprint: string;
   /** Source seconds of the first frame, on the frame grid. */
   start: number;
   duration: number;

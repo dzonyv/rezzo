@@ -457,6 +457,9 @@ button.version:hover:not(:disabled) {
 .recovered .meta {
   color: var(--text-soft);
   font-size: 13px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .recovered button {

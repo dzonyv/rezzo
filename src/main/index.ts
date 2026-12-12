@@ -82,15 +82,15 @@ function registerHandlers(): void {
 
   handle('project:choose', ({ window }) => chooseProjectToOpen(window));
   handle('project:open', (_ctx, file) => openProject(String(file)));
-  handle('project:save', async ({ window }, project, file) => {
+  handle('project:save', async ({ window }, project, file, saveAs) => {
     const valid = projectSchema.parse(project);
-    const target = file ?? (await chooseWhereToSave(window, valid.name, valid.source?.path));
-    return target ? saveProject(valid, target) : null;
+    const target = saveAs || file === null ? await chooseWhereToSave(window, valid.name, valid.source?.path) : file;
+    return target ? saveProject(valid, target, file) : null;
   });
   handle('project:recent', () => recentProjects());
   handle('project:autosave', (_ctx, project, filePath) => autosave(project, filePath));
   handle('project:recovered', () => recoveredProjects());
-  handle('project:discard-recovery', (_ctx, id) => discardRecovery(id));
+  handle('project:discard-recovery', (_ctx, id, file) => discardRecovery(id, file));
 
   handle('episode:choose', ({ window }) => chooseEpisode(window));
   handle('episode:import', (_ctx, file) => importEpisode(String(file)));
@@ -122,11 +122,11 @@ function registerHandlers(): void {
   handle('analysis:load', (_ctx, url) => loadAnalysis(url));
   handle('analysis:save', (_ctx, url, analysis) => saveAnalysis(url, analysis));
 
-  handle('export:start', ({ window }, source, clip, assets) => startExport(window, source, clip, assets));
+  handle('export:start', ({ window }, ...args) => startExport(window, ...args));
   handle('export:cancel', () => cancelExport());
   handle('export:reveal', () => revealExport());
   handle('export:open', () => openExport());
-  handle('cover:save', ({ window }, name, format, bytes) => saveCover(window, name, format, bytes));
+  handle('cover:save', ({ window }, ...args) => saveCover(window, ...args));
   handle('cover:reveal', () => revealCover());
 
   handle('app:licenses', () => openLicenses());

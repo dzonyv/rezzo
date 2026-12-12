@@ -56,6 +56,35 @@ afterEach(async () => {
 });
 
 describe('project files', () => {
+  it('keeps recovery separate across Save As, including a legacy copy with the same id', async () => {
+    const project = newProject('episode');
+    const a = path.join(dir, 'a.rezzo');
+    const b = path.join(dir, 'b.rezzo');
+    for (const file of [a, b]) {
+      picked = file;
+      await files.chooseWhereToSave(win, project.name);
+    }
+    await files.autosave(project, null);
+    await files.saveProject(project, a, null);
+    expect(await files.recoveredProjects()).toEqual([]);
+    await files.autosave(project, a);
+    await files.saveProject(project, b, a);
+    expect(await files.recoveredProjects()).toEqual([]);
+
+    const legacy = path.join(dir, 'profile', 'recovery', `${project.id}.json`);
+    await writeFile(legacy, JSON.stringify({ filePath: b, pathChecked: true, savedAt: '2025-01-01', project }));
+    await files.autosave(project, a);
+    expect(await files.recoveredProjects()).toHaveLength(2);
+    await files.saveProject(project, a);
+    expect(await files.recoveredProjects()).toMatchObject([{ filePath: b }]);
+    await files.autosave({ ...project, name: 'new B' }, b);
+    await files.autosave(project, a);
+    await files.discardRecovery(project.id, a.toUpperCase());
+    expect(await files.recoveredProjects()).toMatchObject([{ filePath: b, project: { name: 'new B' } }]);
+    await files.saveProject(project, b);
+    expect(await files.recoveredProjects()).toEqual([]);
+  });
+
   it('saves where the user chose, and opens that file again', async () => {
     picked = path.join(dir, 'a.rezzo');
     const target = (await files.chooseWhereToSave(win, 'a'))!;

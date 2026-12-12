@@ -210,6 +210,24 @@ describe('transcript', () => {
     expect(text).toContain('Pričamo i o njima.');
   });
 
+  it('clears a selection beyond the new end of the transcript on undo', async () => {
+    const before = await words(page);
+    await page.locator('.segment-text .w').last().dblclick();
+    const editor = page.getByRole('textbox', { name: 'Correct the word' });
+    await editor.fill('zadnje dve reci');
+    await editor.press('Enter');
+    const from = await page.locator('.w', { hasText: /^dve $/ }).boundingBox();
+    const to = await page.locator('.w', { hasText: /^reci $/ }).boundingBox();
+    await page.mouse.move(from!.x + 4, from!.y + 6);
+    await page.mouse.down();
+    await page.mouse.move(to!.x + 4, to!.y + 6);
+    await page.mouse.up();
+    await expect.poll(() => page.locator('.w.selected').count()).toBe(2);
+    await page.getByRole('button', { name: 'Undo', exact: true }).click();
+    await expect.poll(() => words(page)).toBe(before);
+    expect(await page.locator('.w.selected').count()).toBe(0);
+  });
+
   it('saves the word still being corrected with Ctrl+S', async () => {
     await page.locator('.w', { hasText: /^A $/ }).dblclick();
     await page.keyboard.type('I');

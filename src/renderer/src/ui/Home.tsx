@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { version } from '../../../../package.json';
 import type { RecentProject, RecoveredProject, StorageUsage } from '../../../shared/api.ts';
-import { formatBytes, localeOf } from '../format.ts';
+import { fileName, formatBytes, localeOf } from '../format.ts';
 import { createProject, openProject, restoreProject } from '../project/actions.ts';
 import { ChangelogDialog } from './ChangelogDialog.tsx';
 import { LanguagePicker } from './LanguagePicker.tsx';
@@ -32,9 +32,9 @@ export function Home() {
     void window.rezzo.invoke('project:recovered').then(setRecovered);
   }, []);
 
-  const discard = async (id: string) => {
-    await window.rezzo.invoke('project:discard-recovery', id);
-    setRecovered((list) => list.filter((r) => r.project.id !== id));
+  const discard = async (copy: RecoveredProject) => {
+    await window.rezzo.invoke('project:discard-recovery', copy.project.id, copy.filePath);
+    setRecovered((list) => list.filter((r) => r !== copy));
   };
 
   const when = (iso: string) => new Date(iso).toLocaleString(localeOf(i18n.language), { dateStyle: 'medium', timeStyle: 'short' });
@@ -116,15 +116,16 @@ export function Home() {
             <h2>{t('home.recovered')}</h2>
             <ul>
               {recovered.map((r) => (
-                <li key={r.project.id}>
+                <li key={r.project.id + (r.filePath ?? '')}>
                   <span className="text">
-                    <span className="name">{r.project.name}</span>
+                    <span className="name" title={r.filePath ?? undefined}>{r.project.name}</span>
+                    {r.filePath && <span className="meta" title={r.filePath}>{fileName(r.filePath)}</span>}
                     <span className="meta">{when(r.savedAt)}</span>
                   </span>
                   <button type="button" className="primary" onClick={() => void restoreProject(r.project, r.filePath)}>
                     {t('home.restore')}
                   </button>
-                  <button type="button" onClick={() => void discard(r.project.id)}>
+                  <button type="button" onClick={() => void discard(r)}>
                     {t('home.discard')}
                   </button>
                 </li>

@@ -42,7 +42,11 @@ export function TranscriptView({ transcript, source }: { transcript: Transcript;
   const anchor = useSelection((s) => s.anchor);
   const focus = useSelection((s) => s.focus);
   const dragging = useSelection((s) => s.dragging);
-  const selection = useMemo(() => selectedRange({ anchor, focus }), [anchor, focus]);
+  // Undo can shorten the transcript before the effect below clears the old selection.
+  const selection = useMemo(() => {
+    const range = selectedRange({ anchor, focus });
+    return range && range.last < flat.words.length ? range : null;
+  }, [anchor, focus, flat.words.length]);
   const pressedAt = useRef(0);
 
   const [query, setQuery] = useState('');

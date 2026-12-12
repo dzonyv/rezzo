@@ -137,6 +137,7 @@
     "dismissSuggestion": "dismissed suggestion"
   },
   "files": {
+    "inputConflict": "This project uses that file. Choose another name or folder to keep the original.",
     "project": "Rezzo project",
     "video": "Video",
     "all": "All files",

@@ -3,6 +3,7 @@ import type { OverlayFileRequest, WorkingFileRequest } from '../../shared/worker
 import { overlayFileArgs, workingFileArgs } from './working.ts';
 
 const request = (patch: Partial<WorkingFileRequest> = {}): WorkingFileRequest => ({
+  fingerprint: 'a'.repeat(64),
   sourcePath: 'D:\\Video\\epizoda.mkv',
   start: 8.04,
   duration: 13.96,

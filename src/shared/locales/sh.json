@@ -137,6 +137,7 @@
     "dismissSuggestion": "odbačen predlog"
   },
   "files": {
+    "inputConflict": "Projekat koristi taj fajl. Izaberi drugo ime ili folder da sačuvaš original.",
     "project": "Rezzo projekat",
     "video": "Video",
     "all": "Svi fajlovi",

@@ -28,6 +28,7 @@ describe('working file spans', () => {
   it('round-trips the cache name and ignores other versions', () => {
     const span = workingSpan({ start: 60, end: 120 }, { duration: 600 }, [30000, 1001]);
     expect(parseWorkingFileName(workingFileName(span))).toEqual(span);
+    expect(parseWorkingFileName(workingFileName(span, 1))).toBeNull();
     expect(parseWorkingFileName('1-2@30-1.v0.mp4')).toBeNull();
     expect(parseWorkingFileName('1-2@30-1.v1.part.mp4')).toBeNull();
   });

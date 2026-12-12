@@ -137,11 +137,48 @@ describe('projects', () => {
     await expect.poll(() => page.title()).toBe('B2 — Rezzo');
   });
 
+  it('checks the episode before conversion and before reusing a cached clip', async () => {
+    const { page } = await launch();
+    const file = path.join(dir, 'replaceable.mp4');
+    await copyFile(video, file);
+    const imported = await page.evaluate((f) => (globalThis as PageGlobal).rezzo.invoke('episode:import', f), file);
+    if (!imported.ok) throw new Error(imported.error);
+    const prepare = () => page.evaluate((s) => (globalThis as PageGlobal).rezzo.invoke('clip:prepare', s, { start: 0, end: 1 }), imported.source);
+    const changed = { ok: false, error: 'failed', detail: expect.stringContaining('changed since it was imported') };
+    await makeTestVideo(file, { seconds: 2 });
+    await expect(prepare()).resolves.toMatchObject(changed);
+    await copyFile(video, file);
+    await expect(prepare()).resolves.toMatchObject({ ok: true });
+    const bytes = await readFile(file);
+    bytes[bytes.length - 1] = bytes.at(-1)! ^ 1;
+    await writeFile(file, bytes);
+    await expect(prepare()).resolves.toMatchObject(changed);
+    await copyFile(video, file);
+    await expect(prepare()).resolves.toMatchObject({ ok: true });
+  });
+
   it('refuses files without a picture', async () => {
     const { app: a, page } = await launch();
     const audio = await makeTestVideo(path.join(dir, 'only-sound.m4a'), { audioOnly: true });
     await newProjectFrom(a, page, audio);
     await expect.poll(() => page.locator('.notice.error').textContent()).toContain('has no picture');
+  });
+
+  it('keeps edits made while closing, even if the first save succeeds', async () => {
+    const { app: a, page } = await launch();
+    await newProjectFrom(a, page, video);
+    await nameField(page).fill('First');
+    const file = path.join(dir, 'first.rezzo');
+    const saveDialog = await holdSaveDialog(a, file);
+    await page.getByRole('button', { name: 'Close project' }).click();
+    await page.locator('dialog[open]').getByRole('button', { name: 'Save', exact: true }).click();
+    await saveDialog.opened();
+    await nameField(page).fill('Second');
+    await saveDialog.answer();
+    await page.locator('dialog[open]').getByRole('button', { name: 'Cancel' }).click();
+    expect(await nameField(page).inputValue()).toBe('Second');
+    expect(JSON.parse(await readFile(file, 'utf8')).name).toBe('First');
+    expect(await page.locator('.dirty').count()).toBe(1);
   });
 
   it('finds the video again after it moved, but only the same video', async () => {
