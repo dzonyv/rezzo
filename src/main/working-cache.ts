@@ -39,6 +39,9 @@ export async function findCovering(dir: string, version: number, rate: FrameRate
 /** What analysisFileOf adds to a working file's name, in any analysis version. */
 const ANALYSIS_SUFFIX = /\.analysis\.v\d+\.json$/;
 
+// A file in use can wait for the next prune. It mustn't interrupt a clip or export.
+const removeCachedFile = (file: string): Promise<void> => rm(file, { force: true }).catch(() => {});
+
 /**
  * Files of another conversion version, with the analysis beside them: no
  * lookup matches them again. Part files stay, as one may still be written.
@@ -54,7 +57,7 @@ async function removeOtherVersions(dir: string, version: number): Promise<void> 
     const made = workingFileVersion(name.replace(ANALYSIS_SUFFIX, ''));
     return made !== null && made !== version;
   });
-  await Promise.all(stale.map((name) => rm(path.join(dir, name), { force: true })));
+  await Promise.all(stale.map((name) => removeCachedFile(path.join(dir, name))));
 }
 
 /**
@@ -70,5 +73,5 @@ export async function prune(dir: string, version: number, keep: number): Promise
   );
   dated.sort((a, b) => b.at - a.at);
   // The clip analysis made from a working file goes with it.
-  await Promise.all(dated.slice(keep).flatMap(({ file }) => [rm(file, { force: true }), rm(analysisFileOf(file), { force: true })]));
+  await Promise.all(dated.slice(keep).flatMap(({ file }) => [removeCachedFile(file), removeCachedFile(analysisFileOf(file))]));
 }

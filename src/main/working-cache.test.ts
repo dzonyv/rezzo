@@ -1,10 +1,23 @@
 import { mkdtemp, readdir, rm, utimes, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { analysisFileOf } from '../shared/analysis.ts';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { ANALYSIS_VERSION, analysisFileOf } from '../shared/analysis.ts';
 import { WORKING_VERSION, workingFileName } from '../shared/working.ts';
 import { prune } from './working-cache.ts';
+
+let lockedFile: string | undefined;
+
+vi.mock(import('node:fs/promises'), async (importOriginal) => {
+  const fs = await importOriginal();
+  return {
+    ...fs,
+    async rm(file, options) {
+      if (file === lockedFile) throw Object.assign(new Error('File in use'), { code: 'EBUSY' });
+      await fs.rm(file, options);
+    },
+  };
+});
 
 let dir: string;
 
@@ -13,6 +26,7 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
+  lockedFile = undefined;
   await rm(dir, { recursive: true, force: true });
 });
 
@@ -35,10 +49,30 @@ describe('prune', () => {
     const current = workingFileName(span);
     const old = workingFileName(span, WORKING_VERSION - 1);
     const part = old.replace(/\.mp4$/, '.1a2b3c4d.part.mp4');
-    for (const name of [current, old, part, `${old}.analysis.v1.json`, path.basename(analysisFileOf(old)), path.basename(analysisFileOf(current))]) {
+    const otherAnalysis = `${old}.analysis.v${ANALYSIS_VERSION + 1}.json`;
+    for (const name of [current, old, part, otherAnalysis, analysisFileOf(old), analysisFileOf(current)]) {
       await writeFile(path.join(dir, name), 'x');
     }
     await prune(dir, WORKING_VERSION, 20);
-    expect((await readdir(dir)).sort()).toEqual([current, path.basename(analysisFileOf(current)), part].sort());
+    expect((await readdir(dir)).sort()).toEqual([current, analysisFileOf(current), part].sort());
+  });
+
+  it.each([WORKING_VERSION - 1, WORKING_VERSION])('skips a busy v%i file and retries it on the next prune', async (version) => {
+    const busy = workingFileName({ first: 0, end: 50, rate: [30, 1] }, version);
+    const recent = workingFileName({ first: 100, end: 150, rate: [30, 1] });
+    const older = workingFileName({ first: 200, end: 250, rate: [30, 1] });
+    for (const [i, name] of [busy, older, recent].entries()) {
+      const file = path.join(dir, name);
+      await writeFile(file, 'mp4');
+      const at = new Date(Date.now() - (3 - i) * 60_000);
+      await utimes(file, at, at);
+    }
+    lockedFile = path.join(dir, busy);
+    await prune(dir, WORKING_VERSION, 1);
+    expect((await readdir(dir)).sort()).toEqual([busy, recent].sort());
+
+    lockedFile = undefined;
+    await prune(dir, WORKING_VERSION, 1);
+    expect(await readdir(dir)).toEqual([recent]);
   });
 });
