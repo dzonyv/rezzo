@@ -6,6 +6,7 @@ import type { OverlayFileRequest, WorkingFileRequest } from '../../shared/worker
 import { exec, ffmpegExe } from './exec.ts';
 import type { JobContext } from './index.ts';
 import { alphaDecoder } from './probe.ts';
+import { fingerprint } from './fingerprint.ts';
 
 /** Larger sources are scaled down to fit this box; the export is 1080×1920. */
 const MAX_WIDTH = 3840;
@@ -117,7 +118,7 @@ export function makeOverlayFile(ctx: JobContext, req: OverlayFileRequest): Promi
   return convert(ctx, req, (part) => overlayFileArgs(req, part));
 }
 
-async function convert(ctx: JobContext, req: { out: string; duration: number }, args: (part: string) => string[]): Promise<void> {
+async function convert(ctx: JobContext, req: WorkingFileRequest | OverlayFileRequest, args: (part: string) => string[]): Promise<void> {
   try {
     if ((await stat(req.out)).size > 0) return;
   } catch {
@@ -134,6 +135,11 @@ async function convert(ctx: JobContext, req: { out: string; duration: number }, 
         if (m) ctx.progress(Math.min(1, Number(m[1]) / 1e6 / req.duration));
       },
     });
+    // A long conversion can outlive the source it started with. Never publish a stale part.
+    if ('sourcePath' in req && (await fingerprint(req.sourcePath)) !== req.fingerprint) {
+      throw new Error('Source changed during conversion');
+    }
+    ctx.signal.throwIfAborted();
     await rename(part, req.out);
   } catch (e) {
     await rm(part, { force: true });

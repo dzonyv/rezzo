@@ -25,6 +25,23 @@ function start(open: () => Project | null, write: RecoveryCopies['write']) {
 }
 
 describe('recovery copies', () => {
+  it('retires only the old path when Save As finishes during an autosave', async () => {
+    const project = newProject('a');
+    let filePath = 'a.rezzo';
+    let finish = () => {};
+    const write = vi.fn(() => new Promise<void>((resolve) => (finish = resolve)));
+    const discard = vi.fn(async () => {});
+    const stop = startRecoveryCopies({ unsaved: () => ({ project, filePath }), write, discard, onFailing: vi.fn() }, 1000);
+    await vi.advanceTimersByTimeAsync(1000);
+    filePath = 'b.rezzo';
+    finish();
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(discard).toHaveBeenCalledExactlyOnceWith(project.id, 'a.rezzo');
+    expect(write).toHaveBeenLastCalledWith(project, 'b.rezzo');
+    finish();
+    stop();
+  });
+
   it('writes unsaved work once, and again only after it changes', async () => {
     let project = newProject('a');
     const write = vi.fn(() => Promise.resolve());
@@ -87,7 +104,7 @@ describe('recovery copies', () => {
     open = null;
     finish();
     await vi.advanceTimersByTimeAsync(0);
-    expect(discard).toHaveBeenCalledExactlyOnceWith(project.id);
+    expect(discard).toHaveBeenCalledExactlyOnceWith(project.id, null);
     stop();
   });
 });

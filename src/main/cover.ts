@@ -10,6 +10,7 @@ import { COVER_FORMATS, MAX_JPG_BYTES, type CoverFormat } from '../shared/cover.
 import { translate } from '../shared/translate.ts';
 import { safeFileName, writeFileAtomic } from '../node/files.ts';
 import { getSettings } from './settings.ts';
+import { assertOutputPath } from './output-path.ts';
 
 /** A PNG of 1080×1920 is well under this; anything bigger isn't a cover. */
 const MAX_PNG_BYTES = 64 * 1024 * 1024;
@@ -17,7 +18,7 @@ const MAX_PNG_BYTES = 64 * 1024 * 1024;
 /** The last cover written; the only one the page may ask to show. The next cover's dialog starts in its folder. */
 let lastCover: string | undefined;
 
-export async function saveCover(win: BrowserWindow, nameArg: unknown, formatArg: unknown, bytesArg: unknown): Promise<string | null> {
+export async function saveCover(win: BrowserWindow, nameArg: unknown, formatArg: unknown, bytesArg: unknown, inputPaths: unknown): Promise<string | null> {
   const clipName = z.string().parse(nameArg);
   const format: CoverFormat = z.enum(COVER_FORMATS).parse(formatArg);
   const bytes = z.instanceof(Uint8Array).parse(bytesArg);
@@ -30,6 +31,7 @@ export async function saveCover(win: BrowserWindow, nameArg: unknown, formatArg:
     filters: [{ name: translate(uiLanguage, `files.${format}`), extensions: [format] }],
   });
   if (canceled || !filePath) return null;
+  await assertOutputPath(filePath, z.array(z.string()).parse(inputPaths));
   await writeFileAtomic(filePath, bytes);
   lastCover = filePath;
   return filePath;

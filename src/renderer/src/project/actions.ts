@@ -50,12 +50,20 @@ export const settleUnsaved = command(async (): Promise<boolean> => {
     if (!stop) return false;
     await cancelExport();
   }
-  const state = projectStore.getState();
-  if (state.project && isDirty(state)) {
+  const { opened } = projectStore.getState();
+  while (true) {
+    const state = projectStore.getState();
+    if (state.opened !== opened) return false;
+    if (!state.project || !isDirty(state)) break;
     const answer = await askUnsaved(state.project.name);
-    if (answer === 'cancel') return false;
-    if (answer === 'save' && !(await save(false))) return false;
-    if (answer === 'discard') await api().invoke('project:discard-recovery', state.project.id);
+    if (answer === 'cancel' || projectStore.getState().opened !== opened) return false;
+    if (answer === 'discard') {
+      await api().invoke('project:discard-recovery', state.project.id, state.filePath);
+      if (projectStore.getState().opened !== opened) return false;
+      break;
+    }
+    // A transcription or another edit may have landed while the snapshot was being saved.
+    if (!(await save(false))) return false;
   }
   cancelTranscription();
   return true;
@@ -107,8 +115,12 @@ export const openProject = command(async (path: string | null = null): Promise<v
   const before = projectStore.getState().saved;
   if (!(await settleUnsaved())) return;
   // Something was saved on the way: if that was this very file, what was read above is now the old version.
-  if (projectStore.getState().saved !== before) {
+  const settled = projectStore.getState();
+  if (settled.saved !== before) {
     result = await api().invoke('project:open', chosen);
+    // The second read can take time too. Leave any newer work in the editor.
+    const current = projectStore.getState();
+    if (current.opened !== settled.opened || current.project !== settled.project) return;
     if (!result.ok) {
       notify('error', i18n.t(`errors.open.${result.error}`, { path: result.path }));
       return;
@@ -139,7 +151,7 @@ async function saveNow(saveAs: boolean): Promise<boolean> {
   const { project, filePath, opened } = projectStore.getState();
   if (!project) return false;
   projectStore.getState().endGesture();
-  const result = await api().invoke('project:save', project, saveAs ? null : filePath);
+  const result = await api().invoke('project:save', project, filePath, saveAs);
   if (!result) return false;
   if (!result.ok) {
     notify('error', i18n.t('errors.save', { detail: result.detail }));

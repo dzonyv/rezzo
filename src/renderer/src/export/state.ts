@@ -119,7 +119,9 @@ export async function exportClip(clip: Clip, source: Source): Promise<void> {
   });
 
   try {
-    const result = await window.rezzo.invoke('export:start', source, clip, assets);
+    // Protect files from the other clips too, without loading their layers into this export.
+    const otherFiles = project?.assets.filter((a) => !used.has(a.id)).map((a) => a.path) ?? [];
+    const result = await window.rezzo.invoke('export:start', source, clip, assets, otherFiles);
     // A cancel can reach the encoder from this page before main hears of it,
     // and then come back as a failure; it's still a cancel.
     const cancelled = controller.signal.aborted;

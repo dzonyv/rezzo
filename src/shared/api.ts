@@ -191,12 +191,12 @@ export interface InvokeApi {
   /** Asks for a project file. Null: the user cancelled. */
   'project:choose': () => string | null;
   'project:open': (path: string) => OpenResult;
-  /** Saves to `path`, or asks where when it's null ("Save as"). Null result: the user cancelled. */
-  'project:save': (project: Project, path: string | null) => SaveResult | null;
+  /** Save As still needs the old path to retire just that file's recovery copy. */
+  'project:save': (project: Project, path: string | null, saveAs: boolean) => SaveResult | null;
   'project:recent': () => RecentProject[];
   'project:autosave': (project: Project, filePath: string | null) => void;
   'project:recovered': () => RecoveredProject[];
-  'project:discard-recovery': (projectId: string) => void;
+  'project:discard-recovery': (projectId: string, filePath: string | null) => void;
 
   /** Asks for a video file. Null: the user cancelled. */
   'episode:choose': () => string | null;
@@ -265,7 +265,7 @@ export interface InvokeApi {
    * written. Progress of the working file comes as export:prepare-progress,
    * then the page gets an ExportJob to render. Null: the user cancelled the dialog.
    */
-  'export:start': (source: Source, clip: Clip, assets: Asset[]) => ExportResult | null;
+  'export:start': (source: Source, clip: Clip, assets: Asset[], inputPaths: string[]) => ExportResult | null;
   'export:cancel': () => void;
   /** Shows the last exported file in Explorer. */
   'export:reveal': () => void;
@@ -276,7 +276,7 @@ export interface InvokeApi {
    * the picture there (already encoded as `format`). Resolves with the
    * path, or null when the user cancelled the dialog.
    */
-  'cover:save': (clipName: string, format: CoverFormat, bytes: Uint8Array) => string | null;
+  'cover:save': (clipName: string, format: CoverFormat, bytes: Uint8Array, inputPaths: string[]) => string | null;
   /** Shows the last saved cover in Explorer. */
   'cover:reveal': () => void;
 

@@ -45,12 +45,18 @@ export async function importEpisode(file: string): Promise<ImportResult> {
   }
 }
 
-/** Whether the source is still where the project says, and still the same size. */
-export async function checkEpisode(source: unknown): Promise<SourceStatus> {
-  const { path, size } = sourceSchema.parse(source);
+/** Check the same identity used when relinking. A different video can have the same byte count. */
+export async function checkEpisode(source: unknown, signal?: AbortSignal): Promise<SourceStatus> {
+  const { path, size, fingerprint } = sourceSchema.parse(source);
+  sourceUrl(path);
   try {
-    return (await stat(path)).size === size ? 'ok' : 'changed';
+    const info = await stat(path);
+    if (!info.isFile()) return 'missing';
+    if (info.size !== size) return 'changed';
+    const actual = await callWorker('fingerprint', [path], { timeoutMs: READ_TIMEOUT_MS, signal });
+    return actual === fingerprint ? 'ok' : 'changed';
   } catch {
+    signal?.throwIfAborted();
     return 'missing';
   }
 }

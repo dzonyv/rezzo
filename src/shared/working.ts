@@ -11,7 +11,8 @@ import type { Source } from './project.ts';
 
 export const WORKING_MARGIN_SECONDS = 2;
 /** Bumped when the conversion changes, so old cached files aren't reused. */
-export const WORKING_VERSION = 1;
+// Version 1 could cache a replacement video under the original's fingerprint.
+export const WORKING_VERSION = 2;
 
 /** A stretch of the source in whole frames: [first, end). */
 export interface WorkingSpan {

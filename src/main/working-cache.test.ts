@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { analysisFileOf } from '../shared/analysis.ts';
-import { workingFileName } from '../shared/working.ts';
+import { WORKING_VERSION, workingFileName } from '../shared/working.ts';
 import { prune } from './working-cache.ts';
 
 let dir: string;
@@ -26,7 +26,7 @@ describe('prune', () => {
       const at = new Date(Date.now() - (3 - i) * 60_000);
       await utimes(file, at, at);
     }
-    await prune(dir, 1, 2);
+    await prune(dir, WORKING_VERSION, 2);
     expect((await readdir(dir)).sort()).toEqual([names[1], path.basename(analysisFileOf(names[1]!)), names[2], path.basename(analysisFileOf(names[2]!))].sort());
   });
 });

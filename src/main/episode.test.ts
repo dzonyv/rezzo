@@ -30,7 +30,7 @@ vi.mock('./worker-host.ts', () => ({
   },
 }));
 
-const { episodeThumbnail, importEpisode, makePreview, stopEpisodeWork } = await import('./episode.ts');
+const { checkEpisode, episodeThumbnail, importEpisode, makePreview, stopEpisodeWork } = await import('./episode.ts');
 
 /** A fingerprint made of one hex digit, so each test has its own episode. */
 const fp = (digit: string) => digit.repeat(64);
@@ -126,6 +126,14 @@ describe('thumbnails', () => {
 });
 
 describe('importing an episode', () => {
+  it('detects a different episode of the same size', async () => {
+    const check = checkEpisode(source(fp('a')));
+    await settle();
+    expect(calls[0]?.method).toBe('fingerprint');
+    calls[0]!.resolve(fp('b'));
+    expect(await check).toBe('changed');
+  });
+
   it('says so when reading the file takes too long', async () => {
     const imported = importEpisode('D:/slow.mp4');
     await settle();
