@@ -69,7 +69,14 @@ export function EpisodePlayer({ source }: { source: Source }) {
     usingPreview.current = true;
     const mine = attempt.current;
     // A file that isn't there (or isn't the one imported) can't be played or converted either.
-    if ((await window.rezzo.invoke('episode:check', source)) !== 'ok') {
+    let status;
+    try {
+      status = await window.rezzo.invoke('episode:check', source);
+    } catch (e) {
+      if (mine === attempt.current) setPreview({ state: 'failed', detail: String(e) });
+      return;
+    }
+    if (status !== 'ok') {
       if (mine === attempt.current) setPreview({ state: 'missing' });
       return;
     }

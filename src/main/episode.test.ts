@@ -15,7 +15,14 @@ interface Call {
 const calls: Call[] = [];
 
 vi.mock('electron', () => ({ dialog: {} }));
-vi.mock('node:fs/promises', () => ({ stat: async () => ({ isFile: () => true, size: 100 }) }));
+/** Whether the episode file is on disk. */
+const disk = vi.hoisted(() => ({ present: true }));
+vi.mock('node:fs/promises', () => ({
+  stat: async () => {
+    if (!disk.present) throw Object.assign(new Error('no such file'), { code: 'ENOENT' });
+    return { isFile: () => true, size: 100 };
+  },
+}));
 vi.mock('./media-protocol.ts', () => ({ allowMedia: (f: string) => `media:${f}`, rememberSource() {}, sourceUrl: () => 'url' }));
 vi.mock('./paths.ts', () => ({ cacheDir: () => 'cache' }));
 vi.mock('./settings.ts', () => ({ getSettings: () => ({}) }));
@@ -132,6 +139,25 @@ describe('importing an episode', () => {
     expect(calls[0]?.method).toBe('fingerprint');
     calls[0]!.resolve(fp('b'));
     expect(await check).toBe('changed');
+  });
+
+  it("reports a read that timed out as an error, not as a missing file", async () => {
+    const check = checkEpisode(source(fp('a')));
+    await settle();
+    calls[0]!.reject(new WorkerError('fingerprint took longer than 60 s', 'timeout'));
+    await expect(check).rejects.toThrow('took longer');
+  });
+
+  it('says missing when the file went away while it was read', async () => {
+    const check = checkEpisode(source(fp('a')));
+    await settle();
+    disk.present = false;
+    calls[0]!.reject(new WorkerError('ENOENT: no such file', 'failed'));
+    try {
+      expect(await check).toBe('missing');
+    } finally {
+      disk.present = true;
+    }
   });
 
   it('says so when reading the file takes too long', async () => {

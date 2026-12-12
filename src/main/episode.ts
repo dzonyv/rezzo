@@ -49,15 +49,17 @@ export async function importEpisode(file: string): Promise<ImportResult> {
 export async function checkEpisode(source: unknown, signal?: AbortSignal): Promise<SourceStatus> {
   const { path, size, fingerprint } = sourceSchema.parse(source);
   sourceUrl(path);
+  const isThere = async () => (await stat(path).catch(() => null))?.isFile() === true;
+  const info = await stat(path).catch(() => null);
+  if (!info?.isFile()) return 'missing';
+  if (info.size !== size) return 'changed';
   try {
-    const info = await stat(path);
-    if (!info.isFile()) return 'missing';
-    if (info.size !== size) return 'changed';
     const actual = await callWorker('fingerprint', [path], { timeoutMs: READ_TIMEOUT_MS, signal });
     return actual === fingerprint ? 'ok' : 'changed';
-  } catch {
-    signal?.throwIfAborted();
-    return 'missing';
+  } catch (e) {
+    // Gone while it was read. A slow drive or a worker that died isn't a missing file: the caller says what went wrong.
+    if (!signal?.aborted && !(await isThere())) return 'missing';
+    throw e;
   }
 }
 

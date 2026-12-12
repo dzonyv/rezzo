@@ -12,7 +12,8 @@ export function SourcePanel({ source }: { source: Source }) {
 
   useEffect(() => {
     let current = true;
-    void window.rezzo.invoke('episode:check', source).then((s) => current && setStatus(s));
+    // A check that couldn't finish says nothing about the file; opening a clip reports why.
+    void window.rezzo.invoke('episode:check', source).then((s) => current && setStatus(s), () => {});
     return () => {
       current = false;
     };
