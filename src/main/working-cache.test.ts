@@ -29,4 +29,16 @@ describe('prune', () => {
     await prune(dir, WORKING_VERSION, 2);
     expect((await readdir(dir)).sort()).toEqual([names[1], path.basename(analysisFileOf(names[1]!)), names[2], path.basename(analysisFileOf(names[2]!))].sort());
   });
+
+  it('deletes files of other versions with their analysis, but not part files', async () => {
+    const span = { first: 0, end: 50, rate: [30, 1] as [number, number] };
+    const current = workingFileName(span);
+    const old = workingFileName(span, WORKING_VERSION - 1);
+    const part = old.replace(/\.mp4$/, '.1a2b3c4d.part.mp4');
+    for (const name of [current, old, part, `${old}.analysis.v1.json`, path.basename(analysisFileOf(old)), path.basename(analysisFileOf(current))]) {
+      await writeFile(path.join(dir, name), 'x');
+    }
+    await prune(dir, WORKING_VERSION, 20);
+    expect((await readdir(dir)).sort()).toEqual([current, path.basename(analysisFileOf(current)), part].sort());
+  });
 });

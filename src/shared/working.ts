@@ -47,10 +47,18 @@ export function workingFileName(span: WorkingSpan, version = WORKING_VERSION): s
   return `${span.first}-${span.end}@${span.rate[0]}-${span.rate[1]}.v${version}.mp4`;
 }
 
+const WORKING_NAME = /^(\d+)-(\d+)@(\d+)-(\d+)\.v(\d+)\.mp4$/;
+
 export function parseWorkingFileName(name: string, version = WORKING_VERSION): WorkingSpan | null {
-  const m = /^(\d+)-(\d+)@(\d+)-(\d+)\.v(\d+)\.mp4$/.exec(name);
+  const m = WORKING_NAME.exec(name);
   if (!m || Number(m[5]) !== version) return null;
   return { first: Number(m[1]), end: Number(m[2]), rate: [Number(m[3]), Number(m[4])] };
+}
+
+/** The conversion version in a finished file's name; null for part files and anything else. */
+export function workingFileVersion(name: string): number | null {
+  const m = WORKING_NAME.exec(name);
+  return m ? Number(m[5]) : null;
 }
 
 /** Where a working file sits in the source: its frame 0 is at `start` seconds. */

@@ -87,6 +87,8 @@ export type OverlayPrepareResult =
   | { ok: false; error: 'missing' | 'cancelled' }
   | { ok: false; error: 'failed'; detail: string };
 
+export type CoverSaveResult = { ok: true; path: string } | { ok: false; error: 'input-conflict' };
+
 export type ExportResult =
   | { ok: true; path: string; seconds: number; encoder: Encoder }
   | { ok: false; error: 'cancelled' | 'busy' }
@@ -273,10 +275,10 @@ export interface InvokeApi {
   'export:open': () => void;
   /**
    * Asks where to save a clip's cover, named after the clip, and writes
-   * the picture there (already encoded as `format`). Resolves with the
-   * path, or null when the user cancelled the dialog.
+   * the picture there (already encoded as `format`). Refuses a file the
+   * project reads (`inputPaths`). Null: the user cancelled the dialog.
    */
-  'cover:save': (clipName: string, format: CoverFormat, bytes: Uint8Array, inputPaths: string[]) => string | null;
+  'cover:save': (clipName: string, format: CoverFormat, bytes: Uint8Array, inputPaths: string[]) => CoverSaveResult | null;
   /** Shows the last saved cover in Explorer. */
   'cover:reveal': () => void;
 
