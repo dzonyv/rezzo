@@ -35,6 +35,7 @@ Windows 11, NVIDIA GTX 1660 6 GB (Turing NVENC: H.264/HEVC, no AV1), Ryzen 7 570
 - **One WebGL renderer** draws both the preview and the export, so the export looks exactly like the preview.
 - **Working file:** when a clip is selected, FFmpeg converts that segment once into a working file of a known format; everything downstream operates on it.
 - **Framing layouts:** Follow (the speaker), Split (two speakers stacked), Full frame with blurred background. The layout can change during a clip.
+- **Editing operations stay independent of the UI** where practical. Commands take explicit project or clip ids and inputs, so the editor, MCP and batch operations can share the same logic without needing an open panel or changing the active clip. Introduce shared abstractions only when a concrete use case needs them.
 
 ## Settled in Phase 0
 
