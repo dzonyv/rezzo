@@ -104,7 +104,7 @@ People who already use Claude, Codex or another assistant that speaks MCP could 
 - **Four permissions:** reading, pictures and sound, editing, export. The app shows which assistant is connected and what it's doing, and can cut it off at any time.
 - **How it connects.** The assistant starts a small stdio program that comes with Rezzo. It reaches the main process through a named pipe with a token, main checks permissions and files and passes the call to the page, and the page runs the same functions the buttons do. No HTTP port, because any website open in a browser could try to reach it.
 - **One renderer, one copy of the app.** The bridge never writes a .rezzo file, and there's no second program without Electron: export and auto framing need the page and its WebGL renderer.
-- **Edits.** The transcript and each clip get a revision of their own, so the user's work on one clip doesn't make a call about another one stale. A stale call is refused and the assistant reads again. A group of changes is checked first and then applied whole, as one undo step, or not at all. Each call has an id, so one sent twice doesn't make everything twice. A call that arrives while the user is dragging or typing waits, and is checked again before it runs. The wait has a limit: after about half a minute the call is refused, nothing is changed, and the assistant is told the user is still editing.
+- **Edits.** Each call names the project it's for by an id made anew every time a project is opened, and is refused once another one is open, also after waiting. The project's own id isn't enough, because a copy made with Save As keeps it. The transcript and each clip get a revision of their own, so the user's work on one clip doesn't make a call about another one stale. A stale call is refused and the assistant reads again. A group of changes is checked first and then applied whole, as one undo step, or not at all. Each call has an id, so one sent twice doesn't make everything twice. A call that arrives while the user is dragging or typing waits, and is checked again before it runs. The wait has a limit: after about half a minute the call is refused, nothing is changed, and the assistant is told the user is still editing.
 - **Files.** Only the folders the user picked in the settings: one for exports, and the ones episodes may be opened from. An export never replaces a file, even one that appears while it's rendering; today the last rename would.
 - **What's in the material is data.** Nothing said in a transcript or written in a file name can allow an action.
 
@@ -130,7 +130,7 @@ It goes ahead if, on repeated tries, one common task takes at least a third less
 
 ### Preparing clips that aren't open
 
-Finding pauses and auto framing work only on the open clip today. Auto framing is nearly separate already, since both the analysis and the framing take any clip; finding pauses reads the sound from the player. Both need the same thing first, and so would batch work in the editor: a working file for a clip that isn't open. Now a new request from a window cancels the one before it, so an assistant could stop the clip the user is waiting for. One shared piece takes care of it:
+Finding pauses and auto framing work only on the open clip today. Auto framing is nearly separate already, since both the analysis and the framing take any clip; finding pauses reads the sound from the player. Both need the same thing first, and so do pictures of a clip and batch work in the editor: a working file for a clip that isn't open. Now a new request from a window cancels the one before it, so an assistant could stop the clip the user is waiting for. One shared piece takes care of it:
 
 - the clip the user is working on goes first, and nothing the assistant asks for stops it;
 - requests for the same stretch share one conversion;
@@ -145,13 +145,14 @@ Finding pauses and auto framing work only on the open clip today. Auto framing i
 3. The trial. **This is where it's decided whether the rest happens.**
 4. The bridge, permissions and reading: the project, the clips, search, and the transcript in parts, as numbered sentences, with times, or word by word.
 5. Making several clips at once, proposals, corrections, trimming, the copy before the first change.
-6. Looking at the result: one frame, a sheet of frames with their times, and a check that text stays inside the platforms' safe zones. Pictures come from the same renderer as the export. Movement and sound are checked by the user, in Rezzo.
-7. Preparing clips that aren't open, then pauses and auto framing on top of it.
-8. Caption styles, titles and covers, with the templates there are.
-9. Setting it up: an .mcpb file for Claude Desktop, instructions for Claude Code and Codex, texts in both languages, README and the site. **The first version for other people.**
-10. Transcription and exporting several clips, with progress and a way to cancel, by the same rule as every other long job.
-11. In the background: when Rezzo isn't running, the bridge starts it with a hidden window, and it quits after a few idle minutes. A tray icon shows it's working and can stop it. It saves the project by itself, and opening Rezzo shows that same window with the project it's working on. To check first: that export and auto framing are as fast and come out the same in a window that's never shown. Updating and quitting wait for the work or stop it.
-12. Finer control of the look: layers, animation, keyframes. How much of it depends on what people turn out to ask for.
+6. Preparing clips that aren't open. The next two steps need it.
+7. Looking at the result: one frame, a sheet of frames with their times, and a check that text stays inside the platforms' safe zones. Pictures come from the same renderer as the export. Movement and sound are checked by the user, in Rezzo.
+8. Pauses and auto framing for clips that aren't open.
+9. Caption styles, titles and covers, with the templates there are.
+10. Setting it up: an .mcpb file for Claude Desktop, instructions for Claude Code and Codex, texts in both languages, README and the site. **The first version for other people.**
+11. Transcription and exporting several clips, with progress and a way to cancel, by the same rule as every other long job. Only an episode without a transcript can be transcribed, and Rezzo refuses the call itself: a new transcript would replace the user's corrections, and it clears undo.
+12. In the background: when Rezzo isn't running, the bridge starts it with a hidden window, and it quits after a few idle minutes. A tray icon shows it's working and can stop it. It saves the project by itself, and opening Rezzo shows that same window with the project it's working on. To check first: that export and auto framing are as fast and come out the same in a window that's never shown. Updating and quitting wait for the work or stop it.
+13. Finer control of the look: layers, animation, keyframes. How much of it depends on what people turn out to ask for.
 
 ### In the editor first
 
