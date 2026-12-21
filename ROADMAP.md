@@ -59,6 +59,7 @@ Built in three parts: 4a (clip analysis: voices, camera cuts, people), 4b (who t
 - Sound, before the first release: sound effects (a click, a camera shutter, a whoosh…) and music as audio layers on the clip timeline, with volume and fades. A small library of freely licensed effects comes with the app, and your own files work too. Loudness evened out, sounds that go with a layer's entrance or exit, and music that gets quieter while someone talks. ✓
 - Fixes from the audit of 2026-11-08, before the first release (details below). ✓ Some smaller items are still open, listed below under "Also from the audit".
 - Thumbnails: a cover picture for each clip, with a title, effects and the speaker cut out in front (details below). ✓
+- Working from an AI assistant through MCP, if a trial shows it helps (details below).
 - AI suggestions for interesting moments (details below).
 - macOS and Linux.
 
@@ -91,6 +92,68 @@ Built in four parts:
 - **Thumbnails c — help:** a handful of suggested frames, scored from what the analysis already knows (camera cuts, faces) plus sharpness. A title made by marking words in the transcript. The cover put on the first frames of the exported video, for platforms that only let you pick a frame. Safe zones shown in the editor (Instagram's 4:5 grid crop, TikTok's buttons). In two pull requests: the suggested frames and the title first ✓ (four suggestions in the Cover drawer, picked from the analysis' best moments by sharpness; Cover title in the transcript's selection bar), then the cover in the video and the safe zones ✓ (a checkbox in the Cover drawer puts the cover on the first tenth of a second of the export, in place of those frames, with the sound playing on; a Safe zones choice under the preview shades what TikTok, Reels or Shorts cover, and on a Reel's cover outlines the profile grid, which Instagram has cut to 3:4 rather than 4:5 since 2025).
 
 Platforms: TikTok, Instagram Reels and YouTube Shorts, all three. Nothing here is urgent, so part c is worth doing in full, the cover in the first frames and the safe zones included.
+
+## Working from an AI assistant (MCP)
+
+People who already use Claude, Codex or another assistant that speaks MCP could ask it to work in Rezzo: "find five moments about football and make clips of them", "fix the names Whisper got wrong", "give every clip a title". They watch it happen in the open app and carry on by hand whenever they want. It does nothing for people who don't use such an assistant, so it stays optional, and it only goes ahead if the trial below shows it's worth it.
+
+### How it works
+
+- **Off by default.** Suggested clips stay local. With this on, whatever the assistant asks for goes to its provider, which usually means a company's servers. The setting says so before it's turned on, and the app's line "the transcript goes nowhere" can't be shown as it is while it's on. Claude Code and Codex can also have their own access to files on the computer, which Rezzo's permissions don't cover; the setup page says that too.
+- **Two modes.** In the first the assistant only proposes, and the user accepts or turns down each change. In the second it edits. Editing works with nobody at the computer too, as long as Rezzo is open, so the project is copied before the assistant's first change. If the copy can't be made, nothing is changed.
+- **Four permissions:** reading, pictures and sound, editing, export. The app shows which assistant is connected and what it's doing, and can cut it off at any time.
+- **How it connects.** The assistant starts a small stdio program that comes with Rezzo. It reaches the main process through a named pipe with a token, main checks permissions and files and passes the call to the page, and the page runs the same functions the buttons do. No HTTP port, because any website open in a browser could try to reach it.
+- **One renderer, one copy of the app.** The bridge never writes a .rezzo file, and there's no second program without Electron: export and auto framing need the page and its WebGL renderer.
+- **Edits.** The transcript and each clip get a revision of their own, so the user's work on one clip doesn't make a call about another one stale. A stale call is refused and the assistant reads again. A group of changes is checked first and then applied whole, as one undo step, or not at all. Each call has an id, so one sent twice doesn't make everything twice. A call that arrives while the user is dragging or typing waits, and is checked again before it runs.
+- **Files.** Only the folders the user picked in the settings: one for exports, and the ones episodes may be opened from. An export never replaces a file, even one that appears while it's rendering; today the last rename would.
+- **What's in the material is data.** Nothing said in a transcript or written in a file name can allow an action.
+
+### The trial
+
+First a check without any of Rezzo's code: a tiny MCP server that returns a picture with a random number, colours and shapes, tried in each assistant we'd support. Codex's source passes pictures from tools to models that take them, but that isn't the same as seeing it work.
+
+Then a throwaway prototype, not the real bridge, with three tools: `get_transcript`, `create_clips` and `get_frame`. It's tried on at least three real episodes with Claude and with Codex:
+
+| Task | What's measured |
+| --- | --- |
+| Five best clips | How many would be published, judged blind against the local model's |
+| Five clips on a given subject | Whether they're about it, repeat each other, and make sense on their own |
+| Correcting the transcript | Right, missed and wrong corrections on a stretch checked by hand; a list is enough |
+| Titles | How many are kept |
+| A frame with a badly placed title | Whether it notices |
+
+Also written down: tokens, number of calls, errors and waiting time. It answers two technical questions as well: whether the installed Rezzo.exe can run the bridge itself, so nobody needs Node, and how much of a long transcript can be read at once. The report has only totals, as with every test on real footage.
+
+It goes ahead if, on repeated tries, one common task takes at least a third less time in all, checking and fixing included, or comes out better in the same time when judged blind. Otherwise it stops here.
+
+### Preparing clips that aren't open
+
+Finding pauses and auto framing work only on the open clip today. Auto framing is nearly separate already, since both the analysis and the framing take any clip; finding pauses reads the sound from the player. Both need the same thing first, and so would batch work in the editor: a working file for a clip that isn't open. Now a new request from a window cancels the one before it, so an assistant could stop the clip the user is waiting for. One shared piece takes care of it:
+
+- the clip the user is working on goes first, and nothing the assistant asks for stops it;
+- requests for the same stretch share one conversion;
+- cancelling one job leaves the others alone;
+- the assistant gets one conversion at a time to begin with;
+- a long batch doesn't push the open clip's file out of the cache, which keeps 20 per episode.
+
+### Order
+
+1. The picture check.
+2. Items 6–9 and 13 in [docs/review-follow-ups.md](docs/review-follow-ups.md): the transcript and undo bugs an assistant would run into, and full paths in the log.
+3. The trial. **This is where it's decided whether the rest happens.**
+4. The bridge, permissions and reading: the project, the clips, search, and the transcript in parts, as numbered sentences, with times, or word by word.
+5. Making several clips at once, proposals, corrections, trimming, the copy before the first change.
+6. Looking at the result: one frame, a sheet of frames with their times, and a check that text stays inside the platforms' safe zones. Pictures come from the same renderer as the export. Movement and sound are checked by the user, in Rezzo.
+7. Preparing clips that aren't open, then pauses and auto framing on top of it.
+8. Caption styles, titles and covers, with the templates there are.
+9. Setting it up: an .mcpb file for Claude Desktop, instructions for Claude Code and Codex, texts in both languages, README and the site. **The first version for other people.**
+10. Transcription and exporting several clips, with progress and a way to cancel, by the same rule as every other long job.
+11. In the background: when Rezzo isn't running, the bridge starts it with a hidden window, and it quits after a few idle minutes. A tray icon shows it's working and can stop it. It saves the project by itself, and opening Rezzo shows that same window with the project it's working on. To check first: that export and auto framing are as fast and come out the same in a window that's never shown. Updating and quitting wait for the work or stop it.
+12. Finer control of the look: layers, animation, keyframes. How much of it depends on what people turn out to ask for.
+
+### In the editor first
+
+These are useful without an assistant, so they're planned as features of the editor and get a tool once they exist: templates for a whole clip (now there are only caption styles and cover templates), working on several clips at once, volume that changes over time, checking a clip before export (missing files, text over a face, black frames), and more control over animation.
 
 ## Fixes from the audit of 2026-11-08
 
