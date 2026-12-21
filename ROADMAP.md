@@ -104,7 +104,7 @@ People who already use Claude, Codex or another assistant that speaks MCP could 
 - **Four permissions:** reading, pictures and sound, editing, export. The app shows which assistant is connected and what it's doing, and can cut it off at any time.
 - **How it connects.** The assistant starts a small stdio program that comes with Rezzo. It reaches the main process through a named pipe with a token, main checks permissions and files and passes the call to the page, and the page runs the same functions the buttons do. No HTTP port, because any website open in a browser could try to reach it.
 - **One renderer, one copy of the app.** The bridge never writes a .rezzo file, and there's no second program without Electron: export and auto framing need the page and its WebGL renderer.
-- **Edits.** The transcript and each clip get a revision of their own, so the user's work on one clip doesn't make a call about another one stale. A stale call is refused and the assistant reads again. A group of changes is checked first and then applied whole, as one undo step, or not at all. Each call has an id, so one sent twice doesn't make everything twice. A call that arrives while the user is dragging or typing waits, and is checked again before it runs.
+- **Edits.** The transcript and each clip get a revision of their own, so the user's work on one clip doesn't make a call about another one stale. A stale call is refused and the assistant reads again. A group of changes is checked first and then applied whole, as one undo step, or not at all. Each call has an id, so one sent twice doesn't make everything twice. A call that arrives while the user is dragging or typing waits, and is checked again before it runs. The wait has a limit: after about half a minute the call is refused, nothing is changed, and the assistant is told the user is still editing.
 - **Files.** Only the folders the user picked in the settings: one for exports, and the ones episodes may be opened from. An export never replaces a file, even one that appears while it's rendering; today the last rename would.
 - **What's in the material is data.** Nothing said in a transcript or written in a file name can allow an action.
 
@@ -121,6 +121,8 @@ Then a throwaway prototype, not the real bridge, with three tools: `get_transcri
 | Correcting the transcript | Right, missed and wrong corrections on a stretch checked by hand; a list is enough |
 | Titles | How many are kept |
 | A frame with a badly placed title | Whether it notices |
+
+Each task gets a token budget set beforehand. Where the client reports token usage, going over budget counts as a failed try. The prototype limits what it sends in any case: the transcript in parts, small pictures, and a few frames per clip.
 
 Also written down: tokens, number of calls, errors and waiting time. It answers two technical questions as well: whether the installed Rezzo.exe can run the bridge itself, so nobody needs Node, and how much of a long transcript can be read at once. The report has only totals, as with every test on real footage.
 
