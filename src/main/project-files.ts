@@ -12,6 +12,7 @@ import { parseProject, PROJECT_EXTENSION, ProjectFormatError, projectSchema, ser
 import { translate } from '../shared/translate.ts';
 import { safeFileName, writeFileAtomic } from '../node/files.ts';
 import { hasExtensionOf } from '../shared/assets.ts';
+import { errorText, log } from './log.ts';
 import { isKnownAsset, isKnownSource, rememberAsset, rememberSource } from './media-protocol.ts';
 import { getSettings } from './settings.ts';
 
@@ -144,10 +145,19 @@ async function readRecent(): Promise<z.infer<typeof recentSchema>> {
   }
 }
 
+/**
+ * Puts a project at the top of the recent list. It has been opened or saved
+ * by now, so a list that can't be written goes to the log and doesn't make
+ * that look failed.
+ */
 async function remember(file: string, name: string): Promise<void> {
   const others = (await readRecent()).filter((r) => path.resolve(r.path) !== path.resolve(file));
   const list = [{ path: file, name, openedAt: new Date().toISOString() }, ...others].slice(0, RECENT_LIMIT);
-  await writeFileAtomic(recentFile(), JSON.stringify(list, null, 2));
+  try {
+    await writeFileAtomic(recentFile(), JSON.stringify(list, null, 2));
+  } catch (e) {
+    log('warn', 'recent projects', `couldn't save the list: ${errorText(e)}`);
+  }
 }
 
 export async function recentProjects(): Promise<RecentProject[]> {

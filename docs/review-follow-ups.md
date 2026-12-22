@@ -32,6 +32,9 @@ their order. Test intervals too short for the 40 ms minimum.
 
 ### 8. Recent list failures mask successful reads and writes
 
+**Addressed:** a recent list that can't be written goes to the log, and the
+project still opens or saves.
+
 In a temporary profile, place a directory at the path reserved for
 `recent.json`. Saving reports failure even after the project reached disk.
 Opening the valid file also fails. Report the history failure separately and

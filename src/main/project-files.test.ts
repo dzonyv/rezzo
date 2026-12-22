@@ -3,7 +3,7 @@
  * and only projects naming files the app gave it. The page here is one
  * that asks for more than it should.
  */
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -99,6 +99,21 @@ describe('project files', () => {
     vi.resetModules();
     files = await import('./project-files.ts');
     expect(await files.openProject(picked)).toMatchObject({ ok: true });
+  });
+
+  it("saves and opens although the recent list can't be written, and says so in the log", async () => {
+    // A folder in the way of recent.json.
+    await mkdir(path.join(dir, 'profile', 'recent.json'));
+    picked = path.join(dir, 'a.rezzo');
+    const target = (await files.chooseWhereToSave(win, 'a'))!;
+    const project = newProject('a');
+    await files.autosave(project, target);
+    expect(await files.saveProject(project, target)).toEqual({ ok: true, path: target });
+    expect(JSON.parse(await readFile(target, 'utf8'))).toMatchObject({ id: project.id });
+    // Saved work isn't offered again after a restart.
+    expect(await files.recoveredProjects()).toEqual([]);
+    expect(await files.openProject(target)).toMatchObject({ ok: true, project: { id: project.id } });
+    expect(await readFile(path.join(dir, 'profile', 'logs', 'rezzo.log'), 'utf8')).toMatch(/warn {2}\[recent projects\] .+ E[A-Z]+/);
   });
 
   it('refuses to open or save a path nobody chose', async () => {
