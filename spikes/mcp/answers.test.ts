@@ -1,17 +1,18 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { problems, score, type Answer } from './answers.ts';
+import type { Size } from './picture.ts';
 
-const answer = (picture: string, number: string): [string, Answer] => [
+const answer = (picture: string, number: string, size: Size): [string, Answer] => [
   picture,
-  { picture, number, shapes: ['red circle', 'blue square', 'green cross'], time: '', client: '', size: 'small', withheld: false },
+  { picture, number, shapes: ['red circle', 'blue square', 'green cross'], time: '', client: '', size, withheld: false },
 ];
-const issued = new Map([answer('aaaaaa', '12345'), answer('bbbbbb', '54321')]);
+const issued = new Map([answer('aaaaaa', '12345', 'small'), answer('bbbbbb', '54321', 'large')]);
 const line = (picture: string, number: string) =>
   JSON.stringify({ picture, seen: true, number, shapes: ['red circle', 'blue square', 'green cross'] });
 const check = (...lines: string[]) => {
   const rows = score(lines.join('\n'), issued);
-  return { verdicts: rows.map((row) => row.verdict), problems: problems(rows, issued, 2) };
+  return { verdicts: rows.map((row) => row.verdict), problems: problems(rows, issued, ['small', 'large']) };
 };
 
 test('one answer per picture is a complete run', () => {
@@ -37,6 +38,12 @@ test('an answer for a picture from elsewhere does not count', () => {
 });
 
 test('too few calls make the run incomplete', () => {
-  const one = new Map([answer('aaaaaa', '12345')]);
-  assert.deepEqual(problems(score(line('aaaaaa', '12345'), one), one, 2), ['asked for 2 pictures, the tool was called 1 times']);
+  const one = new Map([answer('aaaaaa', '12345', 'small')]);
+  assert.deepEqual(problems(score(line('aaaaaa', '12345'), one), one, ['small', 'large']), ['asked for small, large, the tool sent small']);
+});
+
+test('pictures of another size, or in another order, make the run incomplete', () => {
+  const rows = score([line('aaaaaa', '12345'), line('bbbbbb', '54321')].join('\n'), issued);
+  assert.deepEqual(problems(rows, issued, ['large', 'large']), ['asked for large, large, the tool sent small, large']);
+  assert.deepEqual(problems(rows, issued, ['large', 'small']), ['asked for large, small, the tool sent small, large']);
 });

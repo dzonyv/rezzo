@@ -15,7 +15,7 @@ const answersFile = path.join(mcpDir, 'answers.jsonl');
 
 export interface Answer extends Content {
   picture: string;
-  /** Set by run.ts, so it knows which pictures its own run got. */
+  /** Which run asked for it: set by run.ts, or passed by the assistant when the prompt was pasted by hand. */
   run?: string;
   time: string;
   client: string;
@@ -29,9 +29,11 @@ export async function record(answer: Answer): Promise<void> {
   await appendFile(answersFile, `${JSON.stringify(answer)}\n`);
 }
 
-export async function readAnswers(): Promise<Map<string, Answer>> {
+/** The pictures one run got, in the order they were sent. */
+export async function readAnswers(run: string): Promise<Map<string, Answer>> {
   const lines = (await readFile(answersFile, 'utf8')).split('\n').filter(Boolean);
-  return new Map(lines.map((line) => JSON.parse(line) as Answer).map((answer) => [answer.picture, answer]));
+  const answers = lines.map((line) => JSON.parse(line) as Answer).filter((answer) => answer.run === run);
+  return new Map(answers.map((answer) => [answer.picture, answer]));
 }
 
 export interface Row {
@@ -89,12 +91,16 @@ export function score(reply: string, answers: Map<string, Answer>): Row[] {
   return rows;
 }
 
-/** What makes a run's result incomplete. Empty when every picture asked for was sent and answered exactly once. */
-export function problems(rows: Row[], issued: Map<string, Answer>, calls: number): string[] {
+/**
+ * What makes a run's result incomplete. Empty when exactly the pictures asked
+ * for were sent, in the right sizes and order, and each was answered once.
+ */
+export function problems(rows: Row[], issued: Map<string, Answer>, sizes: Size[]): string[] {
   const found: string[] = [];
   const ids = (verdict: Row['verdict']) => rows.filter((row) => row.verdict === verdict).map((row) => row.picture);
   const missing = [...issued.keys()].filter((picture) => !rows.some((row) => row.picture === picture));
-  if (issued.size !== calls) found.push(`asked for ${calls} pictures, the tool was called ${issued.size} times`);
+  const sent = [...issued.values()].map((answer) => answer.size);
+  if (sent.join() !== sizes.join()) found.push(`asked for ${sizes.join(', ')}, the tool sent ${sent.join(', ') || 'nothing'}`);
   if (missing.length) found.push(`no answer for ${missing.join(', ')}`);
   if (ids('repeated').length) found.push(`more than one answer for ${ids('repeated').join(', ')}`);
   if (ids('unknown id').length) found.push(`answers for pictures this run didn't get: ${ids('unknown id').join(', ')}`);

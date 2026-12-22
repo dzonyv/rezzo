@@ -110,8 +110,8 @@ A small MCP server whose one tool returns a random picture, to see whether the m
 node mcp/run.ts claude [--model sonnet] [--size small|large|both] [--calls 6]
 node mcp/run.ts codex --model <name>
 node mcp/run.ts claude --withhold      # control: no picture is sent, the right reply is "not seen"
-node mcp/prompt.ts                     # the same question, for pasting into Claude Desktop
-node mcp/score.ts <reply.txt>          # scores a reply copied from there
+node mcp/prompt.ts                     # the same question with a run id, for pasting into Claude Desktop
+node mcp/score.ts <reply.txt> <run id> # scores a reply copied from there
 ```
 
 `claude` and `codex` have to be installed and signed in, and every run uses some of your plan. Neither one's configuration is changed. What the pictures showed and the raw output land in `D:\RezzoMedia\mcp` (or `REZZO_MCP`), away from where an assistant would come across them.

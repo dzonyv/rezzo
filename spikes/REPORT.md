@@ -710,7 +710,7 @@ The sample is small: four clips of about a minute, with about ten words that dif
 
 The question, step 1 of "Working from an AI assistant (MCP)" in the roadmap: when an MCP tool returns a picture, does the model see it? The scripts are in `mcp/`.
 
-Every call draws a new 9:16 picture with a five-digit number about as tall as a caption (6% of the height) and three coloured shapes. The text next to it is only a random id. The command-line assistants ran in an empty folder, without tools for running commands, and their events show they called nothing but the picture tool. Claude Desktop was tried by hand with the same prompt, once, so there we only have its reply. A picture counts as right only if the number, all three colours and all three shapes are. In every run behind this table each picture sent got exactly one answer.
+Every call draws a new 9:16 picture with a five-digit number about as tall as a caption (6% of the height) and three coloured shapes. The text next to it is only a random id. The command-line assistants ran in an empty folder, without tools for running commands, and their events show they called nothing but the picture tool. Claude Desktop was tried by hand with the same prompt, once, so there we only have its reply. A picture counts as right only if the number, all three colours and all three shapes are. In every run behind this table the pictures came in the sizes asked for, and each got exactly one answer.
 
 | Assistant | Model | 202 × 360 | 608 × 1080 |
 |---|---|---|---|

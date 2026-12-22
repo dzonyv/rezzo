@@ -16,6 +16,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
 import { mcpDir, problems, readAnswers, score } from './answers.ts';
+import type { Size } from './picture.ts';
 import { prompt } from './prompt.ts';
 
 const { values, positionals } = parseArgs({
@@ -30,6 +31,8 @@ const { values, positionals } = parseArgs({
 const client = positionals[0];
 if (client !== 'claude' && client !== 'codex') throw new Error('usage: node mcp/run.ts claude|codex [options]');
 if (!['small', 'large', 'both'].includes(values.size)) throw new Error('--size is small, large or both');
+const calls = Number(values.calls);
+if (!Number.isInteger(calls) || calls < 1) throw new Error('--calls is a whole number, 1 or more');
 
 const serverPath = path.join(import.meta.dirname, 'server.ts');
 const runId = randomUUID();
@@ -136,8 +139,7 @@ function report(events: Event[]): string {
   return reply;
 }
 
-const calls = Number(values.calls);
-const sizes = Array.from({ length: calls }, (_, i) => (values.size === 'both' ? (i % 2 ? 'large' : 'small') : values.size));
+const sizes = Array.from({ length: calls }, (_, i) => (values.size === 'both' ? (i % 2 ? 'large' : 'small') : values.size) as Size);
 const command = client === 'claude' ? claudeCommand() : codexCommand();
 const emptyDir = await mkdtemp(path.join(tmpdir(), 'pictures-'));
 const started = Date.now();
@@ -147,7 +149,8 @@ await rm(emptyDir, { recursive: true, force: true });
 // Raw events are kept next to the answers, for when a result needs explaining.
 const runsDir = path.join(mcpDir, 'runs');
 await mkdir(runsDir, { recursive: true });
-const name = [client, values.model ?? 'default', values.size, ...(values.withhold ? ['withheld'] : []), started].join('-');
+const model = (values.model ?? 'default').replace(/[^\w.-]+/g, '_'); // names like provider/model aren't file names
+const name = [client, model, values.size, ...(values.withhold ? ['withheld'] : []), started, runId.slice(0, 8)].join('-');
 await writeFile(path.join(runsDir, `${name}.jsonl`), output);
 
 const events = output.split('\n').filter((line) => line.startsWith('{')).map((line) => JSON.parse(line) as Event);
@@ -159,10 +162,10 @@ if (ended) {
   if (reply) console.error(reply);
   process.exitCode = 1;
 } else {
-  const issued = new Map([...(await readAnswers())].filter(([, answer]) => answer.run === runId));
+  const issued = await readAnswers(runId);
   const rows = score(reply, issued);
   console.table(rows);
-  const found = problems(rows, issued, calls);
+  const found = problems(rows, issued, sizes);
   if (found.length) {
     console.error(`This run doesn't count: ${found.join('; ')}. The reply was:\n${reply}`);
     process.exitCode = 1;
