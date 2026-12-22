@@ -345,6 +345,50 @@ describe('settling unsaved work', () => {
       stop();
     });
 
+    it('also waits for a save started while waiting for it', async () => {
+      state().load(newProject('a'), A);
+      rename('a2');
+      const { stop, end } = holdCopy();
+      state().undo();
+      const leaving = closeWindow();
+      await new Promise((r) => setTimeout(r, 5));
+      // Saved after all, and undone while the file is being written: that looks like nothing is unsaved.
+      state().redo();
+      const finish = holdNextCall();
+      const saving = save(false);
+      await new Promise((r) => setTimeout(r));
+      state().undo();
+      expect(isDirty(state())).toBe(false);
+      end(true);
+      await new Promise((r) => setTimeout(r, 20));
+      expect(closed()).toBe(false);
+      answerUnsaved('cancel');
+      finish({ ok: true, path: A });
+      await Promise.all([saving, leaving]);
+      expect(closed()).toBe(false);
+      expect(isDirty(state())).toBe(true);
+      stop();
+    });
+
+    it("lets a save pressed after Don't save finish before the window closes", async () => {
+      state().load(newProject('a'), A);
+      rename('a2');
+      const { stop, end } = holdCopy();
+      answerUnsaved('discard');
+      const leaving = closeWindow();
+      await new Promise((r) => setTimeout(r, 5));
+      const finish = holdNextCall();
+      const saving = save(false);
+      await new Promise((r) => setTimeout(r));
+      end(true);
+      await new Promise((r) => setTimeout(r, 20));
+      expect(closed()).toBe(false);
+      finish({ ok: true, path: A });
+      await Promise.all([saving, leaving]);
+      expect(closed()).toBe(true);
+      stop();
+    });
+
     it('asks about work done while waiting for it', async () => {
       state().load(newProject('a'), A);
       rename('undone');

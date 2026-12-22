@@ -58,9 +58,14 @@ export const settleUnsaved = command(async (leave: () => unknown): Promise<boole
     if (state.opened === opened && !isDirty(state)) {
       // Undo can lead back to what the file had before a save that's still being written, and then
       // the file is about to change. With unsaved work there's a question to ask either way.
-      await savesDone();
-      // An autosave may be running too, of work that has been undone since. Its copy has to go before the window does.
-      await copiesDone();
+      // An autosave may be running too, of work that has been undone since: its copy has to go before the window does.
+      let last: Promise<unknown>;
+      do {
+        await savesDone();
+        last = saving;
+        await copiesDone();
+        // Another save may have been started during that wait.
+      } while (last !== saving);
       commitActiveField();
       state = projectStore.getState();
     }
@@ -71,15 +76,19 @@ export const settleUnsaved = command(async (leave: () => unknown): Promise<boole
     if (answer === 'discard') {
       // No new copies until the project is gone, or stays after all.
       const resumeCopies = pauseCopies();
+      const last = saving;
       try {
         // A copy still being written would turn up after this one is removed.
         await copiesDone();
         await api().invoke('project:discard-recovery', state.project.id, state.filePath);
         commitActiveField();
+        // Saved after all while this waited. A save that was running before the answer isn't waited for.
+        const savedAfterAll = saving !== last;
+        if (savedAfterAll) await savesDone();
         const now = projectStore.getState();
         if (now.opened !== opened) return false;
         // The answer was about the work there was then. If there's more by now, it's asked again.
-        if (now.project !== state.project) continue;
+        if (savedAfterAll || now.project !== state.project) continue;
         cancelTranscription();
         await leave();
         return true;
