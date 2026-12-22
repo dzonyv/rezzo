@@ -8,6 +8,7 @@ import { newProject, type Project } from '../../../shared/project.ts';
 import { baseName } from '../format.ts';
 import { cancelExport, isExporting } from '../export/state.ts';
 import { askConfirm, askUnsaved, notify } from '../ui/prompts.ts';
+import { copiesDone } from './recovery.ts';
 import { isDirty, projectStore } from './store.ts';
 import { cancelTranscription } from './transcription.ts';
 
@@ -57,6 +58,8 @@ export const settleUnsaved = command(async (): Promise<boolean> => {
       // Undo can lead back to what the file had before a save that's still being written, and then
       // the file is about to change. With unsaved work there's a question to ask either way.
       await savesDone();
+      // An autosave may be running too, of work that has been undone since. Its copy has to go before the window does.
+      await copiesDone();
       commitActiveField();
       state = projectStore.getState();
     }
@@ -65,6 +68,8 @@ export const settleUnsaved = command(async (): Promise<boolean> => {
     const answer = await askUnsaved(state.project.name);
     if (answer === 'cancel' || projectStore.getState().opened !== opened) return false;
     if (answer === 'discard') {
+      // A copy still being written would turn up after this one is removed.
+      await copiesDone();
       await api().invoke('project:discard-recovery', state.project.id, state.filePath);
       if (projectStore.getState().opened !== opened) return false;
       break;

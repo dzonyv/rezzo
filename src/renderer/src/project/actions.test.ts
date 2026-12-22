@@ -6,6 +6,7 @@ vi.mock('./transcription.ts', () => ({ cancelTranscription: () => {} }));
 
 const { closeProject, closeWindow, openProject, save, settleUnsaved } = await import('./actions.ts');
 const { promptStore } = await import('../ui/prompts.ts');
+const { startRecoveryCopies } = await import('./recovery.ts');
 const { isDirty, projectStore } = await import('./store.ts');
 
 /** The page's side of the bridge to the main process, with a disk of project files behind it. */
@@ -204,6 +205,94 @@ describe('settling unsaved work', () => {
     // Redo is the version in the file.
     state().redo();
     expect(isDirty(state())).toBe(false);
+  });
+
+  describe('while a recovery copy is being written', () => {
+    /** Starts writing a copy of the open project; returns what ends the write. The copies there are, by path, are in `kept`. */
+    function holdCopy() {
+      const kept = new Set<string | null>();
+      let end = (_worked: boolean) => {};
+      const { stop, check } = startRecoveryCopies({
+        unsaved: () => (isDirty(state()) ? { project: state().project!, filePath: state().filePath } : null),
+        write: (_project, file) => new Promise<void>((resolve, reject) => {
+          end = (worked) => {
+            if (worked) kept.add(file);
+            if (worked) resolve();
+            else reject(new Error('EBUSY'));
+          };
+        }),
+        discard: (_id, file) => window.rezzo.invoke('project:discard-recovery', _id, file),
+        onFailing: () => {},
+      });
+      const answer = invoke.getMockImplementation()!;
+      invoke.mockImplementation(async (channel: string, ...args: unknown[]) => {
+        if (channel !== 'project:discard-recovery') return answer(channel, ...args);
+        // Not at once, so that leaving has something to wait for.
+        await new Promise((r) => setTimeout(r));
+        kept.delete(args[1] as string | null);
+      });
+      check();
+      return { kept, stop, check, end: (worked: boolean) => end(worked) };
+    }
+    const closed = () => invoke.mock.calls.some(([channel]) => channel === 'app:close');
+
+    it.each([true, false])('closes the window only once the copy of undone work is gone (written: %s)', async (worked) => {
+      state().load(newProject('a'), A);
+      rename('first');
+      const { kept, stop, check, end } = holdCopy();
+      end(true);
+      await new Promise((r) => setTimeout(r));
+      expect([...kept]).toEqual([A]);
+      rename('second');
+      check();
+      state().undo();
+      state().undo();
+      check();
+      let atClose: unknown[] | null = null;
+      const answer = invoke.getMockImplementation()!;
+      invoke.mockImplementation((channel: string, ...args: unknown[]) => {
+        if (channel === 'app:close') atClose = [...kept];
+        return answer(channel, ...args);
+      });
+      const leaving = closeWindow();
+      await new Promise((r) => setTimeout(r, 5));
+      expect(closed()).toBe(false);
+      end(worked);
+      await leaving;
+      expect(atClose).toEqual([]);
+      stop();
+    });
+
+    it('removes the copy of work that is dropped, although it was still being written', async () => {
+      state().load(newProject('a'), A);
+      rename('dropped');
+      const { kept, stop, end } = holdCopy();
+      answerUnsaved('discard');
+      const leaving = closeWindow();
+      await new Promise((r) => setTimeout(r, 5));
+      expect(closed()).toBe(false);
+      end(true);
+      await leaving;
+      expect(closed()).toBe(true);
+      expect([...kept]).toEqual([]);
+      stop();
+    });
+
+    it('asks about work done while waiting for it', async () => {
+      state().load(newProject('a'), A);
+      rename('undone');
+      const { stop, end } = holdCopy();
+      state().undo();
+      const leaving = closeWindow();
+      await new Promise((r) => setTimeout(r, 5));
+      rename('done meanwhile');
+      answerUnsaved('cancel');
+      end(true);
+      await leaving;
+      expect(closed()).toBe(false);
+      expect(state().project!.name).toBe('done meanwhile');
+      stop();
+    });
   });
 
   it('takes the value of the field being typed in before deciding nothing changed', async () => {

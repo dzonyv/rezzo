@@ -28,6 +28,22 @@ export interface RecoveryCopies {
   onFailing(detail: string): void;
 }
 
+/** Copies being written or removed right now. None of these promises rejects. */
+const running = new Set<Promise<void>>();
+function track(work: Promise<void>): void {
+  running.add(work);
+  void work.then(() => running.delete(work));
+}
+
+/**
+ * Resolves once no copy is being written or removed. The window waits for
+ * it before closing: a copy finished after that would have nobody left to
+ * remove it. A removal that fails is not waited for again.
+ */
+export async function copiesDone(): Promise<void> {
+  while (running.size > 0) await Promise.all(running);
+}
+
 /**
  * Starts writing recovery copies; `stop` ends it. A copy that couldn't be
  * written is tried again on the next round, without waiting for another
@@ -47,11 +63,13 @@ export function startRecoveryCopies({ unsaved, write, discard, onFailing }: Reco
   /** Removes a copy. If another program holds it open, each round tries again. */
   const remove = (copy: Copy) => {
     unwanted.set(slot(copy), copy);
-    discard(copy.project.id, copy.filePath).then(
-      () => {
-        if (unwanted.get(slot(copy)) === copy) unwanted.delete(slot(copy));
-      },
-      () => undefined,
+    track(
+      discard(copy.project.id, copy.filePath).then(
+        () => {
+          if (unwanted.get(slot(copy)) === copy) unwanted.delete(slot(copy));
+        },
+        () => undefined,
+      ),
     );
   };
   const check = () => {
@@ -66,7 +84,7 @@ export function startRecoveryCopies({ unsaved, write, discard, onFailing }: Reco
     if (!now || (written && now.project === written.project && slot(now) === slot(written)) || writing) return;
     const { id } = now.project;
     writing = true;
-    write(now.project, now.filePath)
+    const work = write(now.project, now.filePath)
       .then(() => {
         written = now;
         unwanted.delete(slot(now));
@@ -84,6 +102,7 @@ export function startRecoveryCopies({ unsaved, write, discard, onFailing }: Reco
         // Undone while this was being written: the copy before it is still there, and the window may be closed before the next round.
         if (!unsaved()) check();
       });
+    track(work);
   };
   const saved = (copy: Copy) => {
     unwanted.set(slot(copy), copy);
