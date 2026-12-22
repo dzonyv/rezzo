@@ -44,6 +44,18 @@ export async function copiesDone(): Promise<void> {
   while (running.size > 0) await Promise.all(running);
 }
 
+/** Pauses what startRecoveryCopies() has started, each until the function it returns is called. */
+const pausing = new Set<() => () => void>();
+
+/**
+ * For dropping unsaved work: until the returned function is called, it
+ * counts as nothing unsaved. Its copy goes, and no round writes a new one.
+ */
+export function pauseCopies(): () => void {
+  const resume = [...pausing].map((pause) => pause());
+  return () => resume.forEach((f) => f());
+}
+
 /**
  * Starts writing recovery copies; `stop` ends it. A copy that couldn't be
  * written is tried again on the next round, without waiting for another
@@ -53,7 +65,10 @@ export async function copiesDone(): Promise<void> {
  * says that a save has replaced a copy: the main process removes it too,
  * but only tries once.
  */
-export function startRecoveryCopies({ unsaved, write, discard, onFailing }: RecoveryCopies, everyMs = AUTOSAVE_MS): { stop(): void; check(): void; saved(copy: Copy): void } {
+export function startRecoveryCopies({ unsaved: open, write, discard, onFailing }: RecoveryCopies, everyMs = AUTOSAVE_MS): { stop(): void; check(): void; saved(copy: Copy): void } {
+  /** Closing can pause twice: for the work being dropped and for the window. */
+  let pauses = 0;
+  const unsaved = () => (pauses > 0 ? null : open());
   let written: Copy | null = null;
   /** Copies to be removed that are still there, by the file they're kept as. */
   const unwanted = new Map<string, Copy>();
@@ -111,5 +126,15 @@ export function startRecoveryCopies({ unsaved, write, discard, onFailing }: Reco
     check();
   };
   const timer = setInterval(check, everyMs);
-  return { stop: () => clearInterval(timer), check, saved };
+  const pause = () => {
+    pauses += 1;
+    check();
+    return () => void (pauses -= 1);
+  };
+  pausing.add(pause);
+  const stop = () => {
+    clearInterval(timer);
+    pausing.delete(pause);
+  };
+  return { stop, check, saved };
 }

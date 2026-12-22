@@ -292,7 +292,8 @@ describe('projects', () => {
     app = undefined;
   });
 
-  it.each(['undone', 'dropped'])('leaves no recovery copy of %s work when the window closes while one is being written', async (how) => {
+  /** A saved project with a recovery copy of one change, and another change whose copy is being written until `letAutosave`. */
+  async function duringAutosave() {
     const { app: a, page } = await launch();
     // The page's clock can be moved on to the next autosave.
     await page.clock.install();
@@ -329,7 +330,12 @@ describe('projects', () => {
     await expect.poll(() => page.title()).toContain('Second');
     await page.clock.fastForward(AUTOSAVE_MS);
     await expect.poll(() => a.evaluate(() => (globalThis as typeof globalThis & { autosaving: boolean }).autosaving)).toBe(true);
+    const letAutosave = () => a.evaluate(() => (globalThis as typeof globalThis & { letAutosave: () => void }).letAutosave());
+    return { a, page, dirty, copies, letAutosave };
+  }
 
+  it.each(['undone', 'dropped'])('leaves no recovery copy of %s work when the window closes while one is being written', async (how) => {
+    const { a, page, dirty, copies, letAutosave } = await duringAutosave();
     if (how === 'undone') {
       await page.getByRole('button', { name: 'Undo', exact: true }).click();
       await page.getByRole('button', { name: 'Undo', exact: true }).click();
@@ -340,10 +346,22 @@ describe('projects', () => {
     if (how === 'dropped') await page.getByRole('button', { name: "Don't save" }).click();
     // Time to close too early in.
     await new Promise((r) => setTimeout(r, 500));
-    await a.evaluate(() => (globalThis as typeof globalThis & { letAutosave: () => void }).letAutosave());
+    await letAutosave();
     await closed;
     app = undefined;
     expect(await copies()).toEqual([]);
+  });
+
+  it("asks again about a change made after Don't save, while the window waits to close", async () => {
+    const { a, page, letAutosave } = await duringAutosave();
+    await a.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.close());
+    await page.getByRole('button', { name: "Don't save" }).click();
+    await nameField(page).fill('Third');
+    await nameField(page).press('Enter');
+    await expect.poll(() => page.title()).toContain('Third');
+    await letAutosave();
+    await page.getByRole('button', { name: 'Cancel' }).click();
+    expect(await nameField(page).inputValue()).toBe('Third');
   });
 
   /** Leaves a crash copy of a project called "Lost work" behind. */

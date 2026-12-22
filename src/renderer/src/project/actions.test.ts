@@ -212,15 +212,16 @@ describe('settling unsaved work', () => {
     function holdCopy() {
       const kept = new Set<string | null>();
       let end = (_worked: boolean) => {};
+      const write = vi.fn((_project: Project, file: string | null) => new Promise<void>((resolve, reject) => {
+        end = (worked) => {
+          if (worked) kept.add(file);
+          if (worked) resolve();
+          else reject(new Error('EBUSY'));
+        };
+      }));
       const { stop, check } = startRecoveryCopies({
         unsaved: () => (isDirty(state()) ? { project: state().project!, filePath: state().filePath } : null),
-        write: (_project, file) => new Promise<void>((resolve, reject) => {
-          end = (worked) => {
-            if (worked) kept.add(file);
-            if (worked) resolve();
-            else reject(new Error('EBUSY'));
-          };
-        }),
+        write,
         discard: (_id, file) => window.rezzo.invoke('project:discard-recovery', _id, file),
         onFailing: () => {},
       });
@@ -232,7 +233,7 @@ describe('settling unsaved work', () => {
         kept.delete(args[1] as string | null);
       });
       check();
-      return { kept, stop, check, end: (worked: boolean) => end(worked) };
+      return { kept, write, stop, check, end: (worked: boolean) => end(worked) };
     }
     const closed = () => invoke.mock.calls.some(([channel]) => channel === 'app:close');
 
@@ -278,6 +279,72 @@ describe('settling unsaved work', () => {
       stop();
     });
 
+    it("asks again about work done after Don't save, and keeps copies of it again", async () => {
+      state().load(newProject('a'), A);
+      rename('dropped');
+      const { kept, stop, check, end } = holdCopy();
+      answerUnsaved('discard');
+      const leaving = closeWindow();
+      await new Promise((r) => setTimeout(r, 5));
+      rename('done since');
+      answerUnsaved('cancel');
+      end(true);
+      await leaving;
+      expect(closed()).toBe(false);
+      expect(state().project!.name).toBe('done since');
+      expect([...kept]).toEqual([]);
+      check();
+      end(true);
+      await new Promise((r) => setTimeout(r));
+      expect([...kept]).toEqual([A]);
+      stop();
+    });
+
+    it('writes no new copy of dropped work before the window is gone', async () => {
+      state().load(newProject('a'), A);
+      rename('first');
+      const { kept, write, stop, check, end } = holdCopy();
+      end(true);
+      await new Promise((r) => setTimeout(r));
+      // Newer than the copy, so the next round would write it.
+      rename('newer');
+      let rounds = 0;
+      const answer = invoke.getMockImplementation()!;
+      invoke.mockImplementation(async (channel: string, ...args: unknown[]) => {
+        // Rounds fall while the copy is being removed, right after that, and while the window is closing.
+        setTimeout(check);
+        const result = (await answer(channel, ...args)) as unknown;
+        if (rounds++ < 5) check();
+        return result;
+      });
+      answerUnsaved('discard');
+      await closeWindow();
+      check();
+      expect(closed()).toBe(true);
+      expect(write).toHaveBeenCalledTimes(1);
+      expect([...kept]).toEqual([]);
+      stop();
+    });
+
+    it("writes copies again when the window couldn't be closed", async () => {
+      state().load(newProject('a'), A);
+      rename('dropped');
+      const { kept, write, stop, check, end } = holdCopy();
+      end(true);
+      await new Promise((r) => setTimeout(r));
+      const answer = invoke.getMockImplementation()!;
+      invoke.mockImplementation((channel: string, ...args: unknown[]) => (channel === 'app:close' ? Promise.reject(new Error('no')) : answer(channel, ...args)));
+      answerUnsaved('discard');
+      await closeWindow();
+      expect([...kept]).toEqual([]);
+      check();
+      expect(write).toHaveBeenCalledTimes(2);
+      end(true);
+      await new Promise((r) => setTimeout(r));
+      expect([...kept]).toEqual([A]);
+      stop();
+    });
+
     it('asks about work done while waiting for it', async () => {
       state().load(newProject('a'), A);
       rename('undone');
@@ -299,7 +366,7 @@ describe('settling unsaved work', () => {
     state().load(newProject('a'), A);
     doc.activeElement = new HTMLElement(() => rename('typed'));
     answerUnsaved('cancel');
-    expect(await settleUnsaved()).toBe(false);
+    expect(await settleUnsaved(() => {})).toBe(false);
     expect(state().project!.name).toBe('typed');
   });
 });
