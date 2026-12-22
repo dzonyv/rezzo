@@ -720,7 +720,7 @@ Every call draws a new 9:16 picture with a five-digit number about as tall as a 
 | Codex CLI 0.173.0 | gpt-6.3-astra | 18 of 18 | 18 of 18 |
 | | gpt-6.2-sol | 3 of 3 | 3 of 3 |
 | | gpt-6-luna | 8 of 9 | 6 of 9 |
-| Claude Desktop 19.39161.7 | not noted | 3 of 3 | 3 of 3 |
+| Claude Desktop 19.39161.7 | Opus 5.6, medium effort | 3 of 3 | 3 of 3 |
 
 - **All three assistants pass pictures on to the model.** As a control, the same tool ran without sending the picture: Opus (4 calls) and gpt-6.3-astra (8 calls) said every time that they saw none, so the right answers aren't guesses. The control wasn't run in Claude Desktop, but nobody guesses six numbers and eighteen shapes. It introduced itself to the server as `local-agent-mode-pictures`. Its token use wasn't noted.
 - **gpt-6-luna sees the picture but misreads digits.** In its four misses every colour and shape was right and one or two digits were wrong (22336 read as 22356). It did no better on the large pictures, so a bigger picture isn't the fix. It shouldn't be trusted to check small text.
