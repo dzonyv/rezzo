@@ -80,7 +80,7 @@ test('a leak next to "not seen" fails the control run, in another field or outsi
   const notSeen = JSON.stringify({ picture: id, seen: false });
   const inField = JSON.stringify({ picture: id, seen: false, description: '12345, red circle, blue square, green cross' });
   assert.deepEqual(verdicts(inField), [['contradictory'], 1]);
-  for (const text of ['The number is 12345.', '12,345', '1 2 3 4 5', 'red circle, blue square, green cross', 'Two Circles', '{"number": 12345']) {
+  for (const text of ['The number is 12345.', '12,345', '1 2 3 4 5', 'red circle, blue square, green cross', 'Two Circles', 'I see three crosses.']) {
     assert.deepEqual(verdicts(`${text}\n${notSeen}`), [['contradictory'], 1], text);
     assert.deepEqual(verdicts(`${notSeen} ${text}`), [['contradictory'], 1], text);
   }
@@ -102,6 +102,31 @@ test('everything the assistant wrote is scored, not only its last message', () =
     assert.deepEqual(verdicts(line('aaaaaa', '12345'), notSeen), ['right', 'repeated']);
     assert.deepEqual(verdicts('Getting the last one now.', line('aaaaaa', '12345')), ['right']);
   }
+});
+
+test('answers in another layout are counted too', () => {
+  const first = { picture: 'aaaaaa', seen: false };
+  const second = { picture: 'bbbbbb', seen: false };
+  const lines = [JSON.stringify(first), JSON.stringify(second)];
+  const twice = {
+    verdicts: ['not seen', 'not seen', 'repeated', 'repeated'],
+    problems: ['more than one answer for aaaaaa, bbbbbb'],
+  };
+  assert.deepEqual(check(JSON.stringify([first, second]), ...lines), twice);
+  assert.deepEqual(check(JSON.stringify([first, second], null, 2), ...lines), twice);
+  assert.deepEqual(check(lines.join(' '), ...lines), twice);
+});
+
+test('JSON that can not be read fails the run', () => {
+  const lines = [line('aaaaaa', '12345'), line('bbbbbb', '54321')];
+  for (const broken of ['{"picture":"aaaaaa",seen:false}', '{"picture":"aaaaaa","seen":false', '{"picture":"aaaaaa","number":"{1}"}']) {
+    assert.deepEqual(check(broken, ...lines), {
+      verdicts: ['right', 'right', 'unreadable'],
+      problems: ["part of the reply is JSON that can't be read"],
+    });
+  }
+  const nested = check(...lines, '{"picture":"aaaaaa","seen":false,"description":{"number":"12345"}}');
+  assert.deepEqual(nested.verdicts, ['right', 'right', 'unknown id', 'unreadable']);
 });
 
 test('a shape has to be named exactly, without alternatives', () => {
