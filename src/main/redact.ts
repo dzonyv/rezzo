@@ -23,10 +23,15 @@ const DRIVE = String.raw`(?:(?<!\\)\\{2,}[?.]\\+)?(?:(?<![\p{L}\p{N}])|(?<=\\[nr
 const SHARE = String.raw`(?<!\\)\\{2,}(?:[?.]\\+UNC\\+)?[\p{L}\p{N}_.$-]+\\+(?=[^\s\\])`;
 /** The same with forward slashes, and file://server/share. The lookbehind leaves https:// alone. */
 const SHARE_URL = String.raw`(?:(?<=file:)/{2,}|(?<![\p{L}\p{N}:/\\])//)[\p{L}\p{N}_.$-]+/(?=[^\s/])`;
-/** From there on, up to a character no Windows name can have, the end of the line, or the next drive. */
-const REST = String.raw`(?:(?!(?<![\p{L}\p{N}])[a-z]:[\\/])[^<>:"|?*\r\n])*`;
 /** A whole path encoded into a URL, as in rezzo-media://file/?path=C%3A%5C… */
 const ENCODED = String.raw`(?:(?<![\p{L}\p{N}])[a-z]%3A|%5C%5C)[^\s"<>:&]*`;
+/**
+ * Where another path begins. A share only counts after a space or
+ * punctuation: inside a path, doubled backslashes are just the separator.
+ */
+const NEXT = String.raw`${DRIVE}|(?<=[\s'\x60(\[{=,;])(?:${SHARE}|${SHARE_URL})|${ENCODED}`;
+/** From there on, up to a character no Windows name can have, the end of the line, or the next path. */
+const REST = String.raw`(?:(?!${NEXT})[^<>:"|?*\r\n])*`;
 
 const PATHS = new RegExp(`${ENCODED}|(?:${DRIVE}|${SHARE}|${SHARE_URL})${REST}`, 'giu');
 

@@ -59,6 +59,13 @@ describe('redactPaths', () => {
       ['at file:///c:/Users/Korisnik/Tajni%20apps/Rezzo/resources/app.asar/out/main/index.js:12:3', 'at file:///[app]\\app.asar\\out\\main\\index.js:12:3'],
       ['spawn C:\\Users\\Korisnik\\Tajni apps\\Rezzo\\resources\\tools\\ffmpeg\\bin\\ffmpeg.exe ENOENT', 'spawn [app]\\tools\\ffmpeg\\bin\\ffmpeg.exe ENOENT'],
       ['"C:\\\\Users\\\\Korisnik\\\\Tajni apps\\\\Rezzo\\\\resources\\\\tools"', '"[app]\\tools"'],
+      // Another path on the same line isn't the app's.
+      ['spawn C:\\Users\\Korisnik\\Tajni apps\\Rezzo\\resources\\ffmpeg.exe -i \\\\nas01\\Tajni\\Gost.mp4', 'spawn [app]\\ffmpeg.exe -i [path].mp4'],
+      ["C:\\Users\\Korisnik\\Tajni apps\\Rezzo\\resources\\ffmpeg.exe -i '\\\\?\\UNC\\nas01\\Tajni\\Gost.mp4'", "[app]\\ffmpeg.exe -i '[path].mp4'"],
+      ['C:\\Users\\Korisnik\\Tajni apps\\Rezzo\\resources\\ffmpeg.exe -i //nas01/Tajni/Gost.mp4 -y D:\\Gost\\b.mp4', '[app]\\ffmpeg.exe -i [path].mp4 [path].mp4'],
+      ['C:\\Users\\Korisnik\\Tajni apps\\Rezzo\\resources\\ffmpeg.exe -i \\\\?\\D:\\Tajni\\Gost.mp4', '[app]\\ffmpeg.exe -i [path].mp4'],
+      ['C:\\Users\\Korisnik\\Tajni apps\\Rezzo\\resources\\ffmpeg.exe path=C%3A%5CTajni%5CGost.mp4', '[app]\\ffmpeg.exe path=[path].mp4'],
+      ['"C:\\\\Users\\\\Korisnik\\\\Tajni apps\\\\Rezzo\\\\resources\\\\x.exe \\\\\\\\nas01\\\\Tajni\\\\Gost.mp4"', '"[app]\\x.exe [path].mp4"'],
       // Next to it, or out of it again.
       ['C:\\Users\\Korisnik\\Tajni apps\\Rezzo\\resources Gost\\x.js:1', '[path].js:1'],
       ['C:\\Users\\Korisnik\\Tajni apps\\Rezzo\\resources\\..\\Gost\\x.js:1', '[path].js:1'],
