@@ -52,7 +52,14 @@ export const settleUnsaved = command(async (): Promise<boolean> => {
   }
   const { opened } = projectStore.getState();
   while (true) {
-    const state = projectStore.getState();
+    let state = projectStore.getState();
+    if (state.opened === opened && !isDirty(state)) {
+      // Undo can lead back to what the file had before a save that's still being written, and then
+      // the file is about to change. With unsaved work there's a question to ask either way.
+      await savesDone();
+      commitActiveField();
+      state = projectStore.getState();
+    }
     if (state.opened !== opened) return false;
     if (!state.project || !isDirty(state)) break;
     const answer = await askUnsaved(state.project.name);
@@ -145,6 +152,15 @@ export const save = command((saveAs: boolean): Promise<boolean> => {
 }, false);
 
 let saving: Promise<unknown> = Promise.resolve();
+
+/** Resolves once no save is running or waiting its turn. */
+async function savesDone(): Promise<void> {
+  let last: Promise<unknown>;
+  do {
+    last = saving;
+    await last;
+  } while (last !== saving);
+}
 
 async function saveNow(saveAs: boolean): Promise<boolean> {
   commitActiveField();

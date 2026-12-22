@@ -109,6 +109,48 @@ describe('recovery copies', () => {
     stop();
   });
 
+  it('tries again when a copy that was still being written at an undo could not be removed', async () => {
+    const project = newProject('a');
+    let open: Project | null = project;
+    let finish = () => {};
+    const { stop, check, discard, onFailing } = start(() => open, () => new Promise<void>((resolve) => (finish = resolve)));
+    await vi.advanceTimersByTimeAsync(1000);
+    open = null;
+    check();
+    expect(discard).not.toHaveBeenCalled();
+    discard.mockRejectedValueOnce(new Error('EBUSY'));
+    finish();
+    await vi.advanceTimersByTimeAsync(3000);
+    expect(discard.mock.calls).toEqual([[project.id, null], [project.id, null]]);
+    // The copy was written; nothing to warn about.
+    expect(onFailing).not.toHaveBeenCalled();
+    stop();
+  });
+
+  it('tries again at the old path after Save As, but not at one written again since', async () => {
+    const project = newProject('a');
+    let filePath = 'a.rezzo';
+    let finish = () => {};
+    const write = vi.fn(() => new Promise<void>((resolve) => (finish = resolve)));
+    const discard = vi.fn((_id: string, _file: string | null) => Promise.reject(new Error('EBUSY')));
+    const { stop } = startRecoveryCopies({ unsaved: () => ({ project, filePath }), write, discard, onFailing: vi.fn() }, 1000);
+    await vi.advanceTimersByTimeAsync(1000);
+    filePath = 'b.rezzo';
+    finish();
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(discard.mock.calls).toEqual([[project.id, 'a.rezzo'], [project.id, 'a.rezzo']]);
+    finish();
+    await vi.advanceTimersByTimeAsync(0);
+    // Back at the old path with unsaved work: that copy is wanted again.
+    filePath = 'a.rezzo';
+    discard.mockClear();
+    await vi.advanceTimersByTimeAsync(1000);
+    finish();
+    await vi.advanceTimersByTimeAsync(3000);
+    expect(discard.mock.calls.filter(([, file]) => file === 'a.rezzo')).toEqual([]);
+    stop();
+  });
+
   it("leaves a copy alone that it didn't write", async () => {
     const { stop, check, discard } = start(() => null, vi.fn(() => Promise.resolve()));
     check();

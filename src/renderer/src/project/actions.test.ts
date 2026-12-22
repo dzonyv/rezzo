@@ -169,6 +169,43 @@ describe('settling unsaved work', () => {
     expect(invoke).not.toHaveBeenCalledWith('app:close');
   });
 
+  it.each([closeProject, closeWindow, () => openProject(B)])('waits for a running save, and asks when undo went past what it wrote (%#)', async (leave) => {
+    state().load(newProject('a'), A);
+    disk.set(B, newProject('b'));
+    rename('being saved');
+    const finish = holdNextCall();
+    const saving = save(false);
+    await Promise.resolve();
+    // Back at what the file had before the save, but the save is about to change that.
+    state().undo();
+    answerUnsaved('save');
+    const leaving = leave();
+    await new Promise((r) => setTimeout(r));
+    expect(state().project?.name).toBe('a');
+    expect(invoke).not.toHaveBeenCalledWith('app:close');
+    finish({ ok: true, path: A });
+    await Promise.all([saving, leaving]);
+    expect(disk.get(A)?.name).toBe('a');
+  });
+
+  it('stays when that question is cancelled', async () => {
+    state().load(newProject('a'), A);
+    rename('being saved');
+    const finish = holdNextCall();
+    const saving = save(false);
+    await Promise.resolve();
+    state().undo();
+    answerUnsaved('cancel');
+    const leaving = closeProject();
+    finish({ ok: true, path: A });
+    await Promise.all([saving, leaving]);
+    expect(state().project?.name).toBe('a');
+    expect(isDirty(state())).toBe(true);
+    // Redo is the version in the file.
+    state().redo();
+    expect(isDirty(state())).toBe(false);
+  });
+
   it('takes the value of the field being typed in before deciding nothing changed', async () => {
     state().load(newProject('a'), A);
     doc.activeElement = new HTMLElement(() => rename('typed'));
