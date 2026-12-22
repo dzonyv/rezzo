@@ -72,19 +72,31 @@ export function startRecoveryCopies({ unsaved: open, write, discard, onFailing }
   let written: Copy | null = null;
   /** Copies to be removed that are still there, by the file they're kept as. */
   const unwanted = new Map<string, Copy>();
-  let writing = false;
+  /** The file being written, and those being removed. One file never has both at once: whichever ended last would win. */
+  let writing: string | null = null;
+  const removing = new Set<string>();
+  /** A write is waiting for a removal to end. */
+  let waiting = false;
   /** The project whose user has been told its copies fail. */
   let toldAbout: string | null = null;
   /** Removes a copy. If another program holds it open, each round tries again. */
   const remove = (copy: Copy) => {
-    unwanted.set(slot(copy), copy);
+    const file = slot(copy);
+    unwanted.set(file, copy);
+    if (removing.has(file)) return;
+    removing.add(file);
     track(
-      discard(copy.project.id, copy.filePath).then(
-        () => {
-          if (unwanted.get(slot(copy)) === copy) unwanted.delete(slot(copy));
-        },
-        () => undefined,
-      ),
+      discard(copy.project.id, copy.filePath)
+        .then(
+          () => void unwanted.delete(file),
+          () => undefined,
+        )
+        .then(() => {
+          removing.delete(file);
+          if (!waiting) return;
+          waiting = false;
+          check();
+        }),
     );
   };
   const check = () => {
@@ -95,10 +107,14 @@ export function startRecoveryCopies({ unsaved: open, write, discard, onFailing }
       written = null;
     }
     // Unsaved work for the same file again: its copy is to be written over, not removed. Until that has worked, the old one stays on the list.
-    for (const copy of [...unwanted.values()]) if (!now || slot(copy) !== slot(now)) remove(copy);
+    for (const copy of [...unwanted.values()]) if (slot(copy) !== writing && (!now || slot(copy) !== slot(now))) remove(copy);
     if (!now || (written && now.project === written.project && slot(now) === slot(written)) || writing) return;
+    if (removing.has(slot(now))) {
+      waiting = true;
+      return;
+    }
     const { id } = now.project;
-    writing = true;
+    writing = slot(now);
     const work = write(now.project, now.filePath)
       .then(() => {
         written = now;
@@ -110,7 +126,7 @@ export function startRecoveryCopies({ unsaved: open, write, discard, onFailing }
         written = null;
         remove(now);
       })
-      .finally(() => (writing = false))
+      .finally(() => (writing = null))
       .catch((e: unknown) => {
         if (toldAbout !== id) onFailing(e instanceof Error ? e.message : String(e));
         toldAbout = id;

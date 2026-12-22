@@ -243,6 +243,55 @@ describe('recovery copies', () => {
     stop();
   });
 
+  it('writes a new copy only once the old one has been removed, and then right away', async () => {
+    const project = newProject('a');
+    let open: Project | null = project;
+    let removed = () => {};
+    const write = vi.fn(() => Promise.resolve());
+    const { stop, check, discard } = start(() => open, write);
+    await vi.advanceTimersByTimeAsync(1000);
+    open = null;
+    discard.mockImplementationOnce(() => new Promise<void>((resolve) => (removed = resolve)));
+    check();
+    // Redone while the copy is still being removed: written now, the new one could be what's removed.
+    open = { ...project };
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(write).toHaveBeenCalledTimes(1);
+    removed();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(write).toHaveBeenCalledTimes(2);
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(discard).toHaveBeenCalledTimes(1);
+    expect(write).toHaveBeenCalledTimes(2);
+    stop();
+  });
+
+  it("doesn't remove an old copy while a new one is being written over it", async () => {
+    const project = newProject('a');
+    let open: Project | null = project;
+    let finish = () => {};
+    const write = vi.fn(() => Promise.resolve());
+    const { stop, check, discard } = start(() => open, write);
+    await vi.advanceTimersByTimeAsync(1000);
+    open = null;
+    discard.mockRejectedValueOnce(new Error('EBUSY'));
+    check();
+    await vi.advanceTimersByTimeAsync(0);
+    open = { ...project };
+    write.mockImplementationOnce(() => new Promise<void>((resolve) => (finish = resolve)));
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(write).toHaveBeenCalledTimes(2);
+    // Undone during the write: removed after it, or the new copy would stay.
+    open = null;
+    check();
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(discard).toHaveBeenCalledTimes(1);
+    finish();
+    await vi.advanceTimersByTimeAsync(3000);
+    expect(discard).toHaveBeenCalledTimes(2);
+    stop();
+  });
+
   it("leaves a copy alone that it didn't write", async () => {
     const { stop, check, discard } = start(() => null, vi.fn(() => Promise.resolve()));
     check();
