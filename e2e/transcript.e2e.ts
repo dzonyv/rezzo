@@ -45,6 +45,9 @@ beforeAll(async () => {
   await writeFile(file, JSON.stringify(project));
   await page.getByRole('button', { name: /show/ }).click();
   await page.locator('.transcript .w').first().waitFor();
+  // The voices are told apart in the background. When they arrive, each segment gets its speaker's name and
+  // the text under it moves down, which would leave a word somewhere else than a test just measured it.
+  await page.locator('.segment-speaker').first().waitFor();
 });
 
 afterAll(async () => {
