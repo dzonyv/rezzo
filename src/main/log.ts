@@ -5,15 +5,20 @@
  * line at startup about the app and the machine. Nothing is sent
  * anywhere; the home screen opens the folder.
  *
+ * Paths are taken out before a line is written (redact.ts), so the file
+ * can go with a public report as it is. Whoever attaches it can still read
+ * it first: it's plain text.
+ *
  * Writing is synchronous: it's rare, and a line written just before a
  * crash is the one that matters.
  */
 import { app, shell } from 'electron';
-import { appendFileSync, existsSync, mkdirSync, renameSync, statSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 // Not app.getVersion(): run from source, that's Electron's own version.
 import { version } from '../../package.json';
+import { redactPaths } from './redact.ts';
 
 export type LogLevel = 'info' | 'warn' | 'error';
 
@@ -30,6 +35,11 @@ const MAX_PER_SECOND = 20;
 
 export const logDir = (): string => path.join(app.getPath('userData'), 'logs');
 const logFile = () => path.join(logDir(), 'rezzo.log');
+const oldLogFile = () => path.join(logDir(), 'rezzo.old.log');
+
+/** Where the app's own code and tools are: two levels above out/main/index.js, and resources once installed. */
+const appFolders = [path.join(__dirname, '..', '..'), process.resourcesPath].filter(Boolean);
+const redact = (text: string): string => redactPaths(text, appFolders);
 
 /** The file's size as far as this run knows; read once, with the folder made. */
 let size: number | undefined;
@@ -62,11 +72,33 @@ export function log(level: LogLevel, from: string, message: string): void {
   let text = '';
   if (last.repeats > 0) text += formatLine(now, 'info', 'log', `the line above came ${last.repeats} more time(s)`);
   if (second.dropped > 0) text += formatLine(now, 'info', 'log', `${second.dropped} line(s) left out, too many at once`);
-  text += formatLine(now, level, from, message);
+  // Cut before too, so a runaway message costs little: a path cut short still has the start it's found by.
+  text += formatLine(now, level, from, redact(message.slice(0, MAX_MESSAGE * 10)));
   last = { key, repeats: 0 };
   second.written++;
   second.dropped = 0;
   write(text);
+}
+
+/**
+ * Versions up to 0.1.1 wrote paths as they were. Their files are still here
+ * and get attached to reports too, so each run goes over both once.
+ */
+function redactFile(file: string): void {
+  if (!existsSync(file)) return;
+  try {
+    const text = readFileSync(file, 'utf8');
+    const redacted = redact(text);
+    if (redacted === text) return;
+    // Not in place: a full disk would leave neither.
+    const tmp = `${file}.tmp`;
+    writeFileSync(tmp, redacted, 'utf8');
+    renameSync(tmp, file);
+  } catch (e) {
+    // Held open somewhere; the next run tries again. Said in the log itself, for whoever reads it before sending.
+    const why = (e as NodeJS.ErrnoException).code ?? String(e);
+    appendFileSync(logFile(), formatLine(new Date(), 'warn', 'log', `${path.basename(file)} may still have file paths in it: ${why}`), 'utf8');
+  }
 }
 
 function write(text: string): void {
@@ -74,11 +106,12 @@ function write(text: string): void {
     const file = logFile();
     if (size === undefined) {
       mkdirSync(logDir(), { recursive: true });
+      for (const f of [oldLogFile(), file]) redactFile(f);
       size = existsSync(file) ? statSync(file).size : 0;
     }
     if (size > MAX_BYTES && !stuck) {
       try {
-        renameSync(file, path.join(logDir(), 'rezzo.old.log'));
+        renameSync(file, oldLogFile());
         size = 0;
       } catch {
         // The old file is held open somewhere: keep writing to this one rather than stop.

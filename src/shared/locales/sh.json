@@ -18,7 +18,7 @@
     "links": "O Rezzu",
     "report": "Prijavi problem",
     "log": "Log",
-    "logHelp": "Otvara folder sa logom onoga što nije pošlo kako treba. Priloži rezzo.log kad prijavljuješ problem.",
+    "logHelp": "Otvara folder sa logom onoga što nije pošlo kako treba. Putanje do fajlova se ne upisuju. Kad prijavljuješ problem, pregledaj rezzo.log i priloži ga.",
     "licenses": "Licence"
   },
   "updates": {

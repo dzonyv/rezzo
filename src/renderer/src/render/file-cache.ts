@@ -25,7 +25,7 @@ export class FileCache<T> {
    * next start of the app will.
    */
   async load(file: AssetFile): Promise<T> {
-    if ((await window.rezzo.invoke('asset:check', file)) === 'missing') throw new Error(`${file.path} is missing`);
+    if ((await window.rezzo.invoke('asset:check', file)) === 'missing') throw new Error(`file is missing: ${file.path}`);
     const k = key(file);
     let loading = this.entries.get(k);
     if (!loading) {

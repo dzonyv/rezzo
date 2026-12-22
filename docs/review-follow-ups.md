@@ -1,8 +1,8 @@
 # Rezzo 0.1.1 review follow-ups
 
 Reviewed on 2026-12-12 against `e7a6812`. The numbers match the original review.
-Items 1–5 are addressed in the accompanying changes. The following eleven items
-remain open. Use synthetic media and temporary profiles for reproductions.
+Items 1–5 were addressed first and are no longer listed. Items 6–9 and 13 are
+addressed too, and marked so below. Items 10–12 and 14–16 remain open. Use synthetic media and temporary profiles for reproductions.
 
 ## Transcript and project behavior
 
@@ -83,6 +83,9 @@ button to another row if necessary. Check English and Serbian.
 ## Privacy and distribution
 
 ### 13. Diagnostic logs include full local paths
+
+**Addressed:** paths are taken out as the log is written, and out of files
+older versions left behind. The texts ask people to look through the file first.
 
 An export to a missing folder left its absolute path in the test profile's
 `rezzo.log`. The app invites users to attach this file manually to bug

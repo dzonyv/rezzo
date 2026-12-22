@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -73,6 +73,52 @@ describe('log', () => {
     log('error', 'export', 'first');
     log('error', 'export', 'second');
     expect(await readFile(path.join(logs, 'rezzo.log'), 'utf8')).toMatch(/first\n.*second\n$/);
+  });
+
+  it('leaves the paths out of what it writes, whatever the message is cut to', async () => {
+    const { errorText, log } = await import('./log.ts');
+    const error = new Error("ENOENT: no such file or directory, open 'C:\\Tajni Šećer\\a.mp4'");
+    log('error', 'export', errorText(error));
+    log('error', 'page', `${'a '.repeat(1990)}C:\\Tajni Šećer\\${'b'.repeat(100)}.mp4`);
+    const text = await readFile(path.join(dir, 'logs', 'rezzo.log'), 'utf8');
+    expect(text).toContain("ENOENT: no such file or directory, open '[path].mp4'");
+    // The stack still says where in the app it happened.
+    expect(text).toMatch(/\[app\]\\src\\main\\log\.test\.ts:\d+:\d+/);
+    expect(text).not.toMatch(/Tajni|bbb/);
+  });
+
+  it('takes a runaway message without holding things up', async () => {
+    const { log } = await import('./log.ts');
+    const started = performance.now();
+    log('error', 'page', `C:\\${'Tajni gost '.repeat(3_000_000)}`);
+    expect(performance.now() - started).toBeLessThan(1000);
+    expect((await lines())[0]).toMatch(/\[page\] \[path\]\s*$/);
+  });
+
+  it('goes over the files of older versions once, and keeps the rest of them', async () => {
+    const logs = path.join(dir, 'logs');
+    await mkdir(logs);
+    const line = (file: string) => `2026-11-18T10:00:00.000Z error [export] ffmpeg.exe exited with 1: ${file}: No such file or directory\n`;
+    for (const name of ['rezzo.log', 'rezzo.old.log']) await writeFile(path.join(logs, name), line('D:\\Tajni gost\\a.mp4'));
+    const { log } = await import('./log.ts');
+    log('info', 'app', 'started');
+    expect(await readFile(path.join(logs, 'rezzo.old.log'), 'utf8')).toBe(line('[path].mp4'));
+    const text = await readFile(path.join(logs, 'rezzo.log'), 'utf8');
+    expect(text.startsWith(line('[path].mp4'))).toBe(true);
+    expect(text).toMatch(/info {2}\[app\] started\n$/);
+    expect((await readdir(logs)).sort()).toEqual(['rezzo.log', 'rezzo.old.log']);
+  });
+
+  it("says so when an older file can't be gone over, and goes on writing", async () => {
+    const logs = path.join(dir, 'logs');
+    // A folder where the rewritten copy would go.
+    await mkdir(path.join(logs, 'rezzo.old.log.tmp'), { recursive: true });
+    await writeFile(path.join(logs, 'rezzo.old.log'), 'D:\\Tajni gost\\a.mp4');
+    const { log } = await import('./log.ts');
+    log('info', 'app', 'started');
+    const written = await lines();
+    expect(written[0]).toMatch(/warn {2}\[log\] rezzo\.old\.log may still have file paths in it: E[A-Z]+$/);
+    expect(written[1]).toMatch(/started$/);
   });
 
   it('tells a cancel from a failure', async () => {
