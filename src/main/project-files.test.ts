@@ -3,7 +3,7 @@
  * and only projects naming files the app gave it. The page here is one
  * that asks for more than it should.
  */
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -114,6 +114,23 @@ describe('project files', () => {
     expect(await files.recoveredProjects()).toEqual([]);
     expect(await files.openProject(target)).toMatchObject({ ok: true, project: { id: project.id } });
     expect(await readFile(path.join(dir, 'profile', 'logs', 'rezzo.log'), 'utf8')).toMatch(/warn {2}\[recent projects\] .+ E[A-Z]+/);
+  });
+
+  it("saves although the recovery copy can't be removed, and says so in the log", async () => {
+    picked = path.join(dir, 'a.rezzo');
+    const target = (await files.chooseWhereToSave(win, 'a'))!;
+    const project = newProject('a');
+    await files.autosave(project, target);
+    // A folder in place of the copy: removing a file fails there.
+    const recovery = path.join(dir, 'profile', 'recovery');
+    const copy = path.join(recovery, (await readdir(recovery))[0]!);
+    await rm(copy);
+    await mkdir(copy);
+    expect(await files.saveProject(project, target)).toEqual({ ok: true, path: target });
+    expect(JSON.parse(await readFile(target, 'utf8'))).toMatchObject({ id: project.id });
+    expect(await readFile(path.join(dir, 'profile', 'logs', 'rezzo.log'), 'utf8')).toMatch(/warn {2}\[recovery\] /);
+    // The page asks again on its own, and hears whether it worked.
+    await expect(files.discardRecovery(project.id, target)).rejects.toThrow();
   });
 
   it('refuses to open or save a path nobody chose', async () => {

@@ -58,7 +58,9 @@ export function useProjectChrome(): void {
       onFailing: (detail) => notify('error', i18n.t('errors.recovery', { detail })),
     });
     const unsubscribe = projectStore.subscribe((state, before) => {
-      if (isDirty(before) && !isDirty(state)) copies.check();
+      const { project, filePath } = before;
+      if (project && state.opened === before.opened && state.saved !== before.saved) copies.saved({ project, filePath });
+      else if (isDirty(before) && !isDirty(state)) copies.check();
     });
     return () => {
       unsubscribe();

@@ -7,9 +7,9 @@ afterEach(() => vi.useRealTimers());
 
 /** Recovery copies of `open()`, the unsaved project (null: nothing unsaved), every second. */
 function start(open: () => Project | null, write: RecoveryCopies['write']) {
-  const discard = vi.fn(() => Promise.resolve());
+  const discard = vi.fn((_id: string, _file: string | null) => Promise.resolve());
   const onFailing = vi.fn();
-  const { stop, check } = startRecoveryCopies(
+  const { stop, check, saved } = startRecoveryCopies(
     {
       unsaved() {
         const project = open();
@@ -21,7 +21,7 @@ function start(open: () => Project | null, write: RecoveryCopies['write']) {
     },
     1000,
   );
-  return { discard, onFailing, stop, check };
+  return { discard, onFailing, stop, check, saved };
 }
 
 describe('recovery copies', () => {
@@ -148,6 +148,51 @@ describe('recovery copies', () => {
     finish();
     await vi.advanceTimersByTimeAsync(3000);
     expect(discard.mock.calls.filter(([, file]) => file === 'a.rezzo')).toEqual([]);
+    stop();
+  });
+
+  it("still removes an old copy after a new one couldn't be written over it", async () => {
+    const project = newProject('a');
+    let open: Project | null = project;
+    const write = vi.fn(() => Promise.resolve());
+    const { stop, check, discard } = start(() => open, write);
+    await vi.advanceTimersByTimeAsync(1000);
+    open = null;
+    discard.mockRejectedValueOnce(new Error('EBUSY'));
+    check();
+    await vi.advanceTimersByTimeAsync(0);
+    // Changed again, but that copy isn't written; then undone.
+    open = { ...project, name: 'b' };
+    write.mockRejectedValueOnce(new Error('EBUSY'));
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(write).toHaveBeenCalledTimes(2);
+    expect(discard).toHaveBeenCalledTimes(1);
+    open = null;
+    check();
+    await vi.advanceTimersByTimeAsync(3000);
+    expect(discard).toHaveBeenCalledTimes(2);
+    stop();
+  });
+
+  it("removes the copy a save made useless, also one it didn't write, until it's gone", async () => {
+    const project = newProject('restored');
+    const { stop, saved, discard } = start(() => null, vi.fn(() => Promise.resolve()));
+    discard.mockRejectedValueOnce(new Error('EBUSY'));
+    saved({ project, filePath: 'a.rezzo' });
+    await vi.advanceTimersByTimeAsync(3000);
+    expect(discard.mock.calls).toEqual([[project.id, 'a.rezzo'], [project.id, 'a.rezzo']]);
+    stop();
+  });
+
+  it('writes a copy again for work done during a save, and leaves it there', async () => {
+    const project = newProject('a');
+    const write = vi.fn(() => Promise.resolve());
+    const { stop, saved, discard } = start(() => project, write);
+    await vi.advanceTimersByTimeAsync(1000);
+    saved({ project, filePath: null });
+    await vi.advanceTimersByTimeAsync(3000);
+    expect(write).toHaveBeenCalledTimes(2);
+    expect(discard).not.toHaveBeenCalled();
     stop();
   });
 

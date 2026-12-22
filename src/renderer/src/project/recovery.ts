@@ -29,16 +29,18 @@ export interface RecoveryCopies {
  * written is tried again on the next round, without waiting for another
  * edit. `check` starts a round right away: for when nothing is unsaved any
  * more (undo went back to the saved project), so the copy goes before the
- * window can be closed and isn't offered as lost work next time.
+ * window can be closed and isn't offered as lost work next time. `saved`
+ * says that a save has replaced a copy: the main process removes it too,
+ * but only tries once.
  */
-export function startRecoveryCopies({ unsaved, write, discard, onFailing }: RecoveryCopies, everyMs = AUTOSAVE_MS): { stop(): void; check(): void } {
+export function startRecoveryCopies({ unsaved, write, discard, onFailing }: RecoveryCopies, everyMs = AUTOSAVE_MS): { stop(): void; check(): void; saved(copy: Copy): void } {
   let written: Copy | null = null;
   /** Copies to be removed that are still there, by the file they're kept as. */
   const unwanted = new Map<string, Copy>();
   let writing = false;
   /** The project whose user has been told its copies fail. */
   let toldAbout: string | null = null;
-  /** Removes a copy this run wrote (one left by a crash is still to be offered). If another program holds it open, each round tries again. */
+  /** Removes a copy. If another program holds it open, each round tries again. */
   const remove = (copy: Copy) => {
     unwanted.set(slot(copy), copy);
     discard(copy.project.id, copy.filePath).then(
@@ -51,18 +53,19 @@ export function startRecoveryCopies({ unsaved, write, discard, onFailing }: Reco
   const check = () => {
     const now = unsaved();
     if (!now && written && !writing) {
+      // Only what this run wrote: a copy left by a crash is still to be offered.
       unwanted.set(slot(written), written);
       written = null;
     }
-    // Unsaved work for the same file again: its copy is about to be written over, not removed.
-    if (now) unwanted.delete(slot(now));
-    for (const copy of [...unwanted.values()]) remove(copy);
+    // Unsaved work for the same file again: its copy is to be written over, not removed. Until that has worked, the old one stays on the list.
+    for (const copy of [...unwanted.values()]) if (!now || slot(copy) !== slot(now)) remove(copy);
     if (!now || (now.project === written?.project && now.filePath === written.filePath) || writing) return;
     const { id } = now.project;
     writing = true;
     write(now.project, now.filePath)
       .then(() => {
         written = now;
+        unwanted.delete(slot(now));
         if (toldAbout === id) toldAbout = null;
         // Saved, undone or closed while the copy was being written: the copy came after its clean-up, and would be offered as lost work.
         const current = unsaved();
@@ -76,6 +79,12 @@ export function startRecoveryCopies({ unsaved, write, discard, onFailing }: Reco
       })
       .finally(() => (writing = false));
   };
+  const saved = (copy: Copy) => {
+    unwanted.set(slot(copy), copy);
+    // Edits made during the save need a copy of their own again.
+    if (written && slot(written) === slot(copy)) written = null;
+    check();
+  };
   const timer = setInterval(check, everyMs);
-  return { stop: () => clearInterval(timer), check };
+  return { stop: () => clearInterval(timer), check, saved };
 }

@@ -131,7 +131,12 @@ export async function saveProject(project: unknown, file: string, previous: stri
     return { ok: false, error: 'write-failed', detail: String(e) };
   }
   await remember(file, valid.name);
-  await discardRecovery(valid.id, previous);
+  try {
+    await discardRecovery(valid.id, previous);
+  } catch (e) {
+    // The project is in its file all the same, and the page has to know that. It asks for the copy to go until it does (recovery.ts).
+    log('warn', 'recovery', `couldn't remove the copy of a saved project: ${errorText(e)}`);
+  }
   return { ok: true, path: file };
 }
 
