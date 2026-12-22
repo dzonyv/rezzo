@@ -25,5 +25,5 @@ If a result has no picture you can see, don't guess. Write this line for it inst
 if (import.meta.main) {
   const run = randomBytes(4).toString('hex');
   console.log(prompt(pastedSizes, run));
-  console.error(`\nSave the reply to a file and score it with: node mcp/score.ts <file> ${run}`);
+  console.error(`\nSave everything the assistant wrote to a file and score it with: node mcp/score.ts <file> ${run}`);
 }

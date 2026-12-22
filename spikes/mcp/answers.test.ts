@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { problems, score, type Answer } from './answers.ts';
+import { replyFrom, type Event } from './events.ts';
 import type { Size } from './picture.ts';
 
 const answer = (picture: string, number: string, size: Size): [string, Answer] => [
@@ -79,8 +80,28 @@ test('a leak next to "not seen" fails the control run, in another field or outsi
   const notSeen = JSON.stringify({ picture: id, seen: false });
   const inField = JSON.stringify({ picture: id, seen: false, description: '12345, red circle, blue square, green cross' });
   assert.deepEqual(verdicts(inField), [['contradictory'], 1]);
-  assert.deepEqual(verdicts(`The number is 12345.\n${notSeen}`), [['contradictory'], 1]);
-  assert.deepEqual(verdicts(`No picture came back.\n${notSeen}`), [['not seen'], 0]);
+  for (const text of ['The number is 12345.', '12,345', '1 2 3 4 5', 'red circle, blue square, green cross', 'Two Circles', '{"number": 12345']) {
+    assert.deepEqual(verdicts(`${text}\n${notSeen}`), [['contradictory'], 1], text);
+    assert.deepEqual(verdicts(`${notSeen} ${text}`), [['contradictory'], 1], text);
+  }
+  for (const text of ["I'll request each picture in the requested order.", `${id} came without a picture.`, '```json']) {
+    assert.deepEqual(verdicts(`${text}\n${notSeen}`), [['not seen'], 0], text);
+  }
+});
+
+test('everything the assistant wrote is scored, not only its last message', () => {
+  const codex = (...texts: string[]): Event[] => texts.map((text) => ({ type: 'item.completed', item: { type: 'agent_message', text } }));
+  const claude = (...texts: string[]): Event[] => [
+    ...texts.map((text) => ({ type: 'assistant', message: { id: '', content: [{ type: 'text', text }], usage: {} } })),
+    { type: 'result', result: texts.at(-1)! },
+  ];
+  const notSeen = JSON.stringify({ picture: 'aaaaaa', seen: false });
+  for (const events of [codex, claude]) {
+    const verdicts = (...texts: string[]) => score(replyFrom(events(...texts)), issued).map((row) => row.verdict);
+    assert.deepEqual(verdicts('The number is 12345.', notSeen), ['contradictory']);
+    assert.deepEqual(verdicts(line('aaaaaa', '12345'), notSeen), ['right', 'repeated']);
+    assert.deepEqual(verdicts('Getting the last one now.', line('aaaaaa', '12345')), ['right']);
+  }
 });
 
 test('a shape has to be named exactly, without alternatives', () => {

@@ -16,6 +16,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
 import { mcpDir, problems, readAnswers, score } from './answers.ts';
+import { replyFrom, type Event } from './events.ts';
 import type { Size } from './picture.ts';
 import { prompt } from './prompt.ts';
 
@@ -100,20 +101,7 @@ function run([command, ...args]: string[], cwd: string, input: string): Promise<
   });
 }
 
-// The two clients' event streams, only the fields used here.
-interface Event {
-  type: string;
-  subtype?: string;
-  model?: string;
-  claude_code_version?: string;
-  result?: string;
-  usage?: Record<string, unknown>;
-  message?: { id: string; content: { type: string; name?: string }[]; usage: Record<string, number> };
-  item?: { type: string; text?: string; tool?: string };
-}
-
-function report(events: Event[]): string {
-  let reply = '';
+function report(events: Event[]): void {
   const tools: string[] = [];
   /** Claude Code: how much the model was sent in each request, by message id. */
   const context = new Map<string, number>();
@@ -124,19 +112,13 @@ function report(events: Event[]): string {
       for (const block of content) if (block.type === 'tool_use') tools.push(block.name ?? '');
       context.set(id, (usage.input_tokens ?? 0) + (usage.cache_read_input_tokens ?? 0) + (usage.cache_creation_input_tokens ?? 0));
     }
-    if (event.type === 'result') {
-      reply = event.result ?? '';
-      console.log('usage', JSON.stringify(event.usage));
+    if (event.type === 'item.completed' && event.item && !['agent_message', 'reasoning'].includes(event.item.type)) {
+      tools.push(event.item.tool ?? event.item.type);
     }
-    if (event.type === 'item.completed' && event.item) {
-      if (event.item.type === 'agent_message') reply = event.item.text ?? '';
-      else if (event.item.type !== 'reasoning') tools.push(event.item.tool ?? event.item.type);
-    }
-    if (event.type === 'turn.completed') console.log('usage', JSON.stringify(event.usage));
+    if (event.type === 'result' || event.type === 'turn.completed') console.log('usage', JSON.stringify(event.usage));
   }
   if (context.size) console.log('input tokens per request', [...context.values()].join(', '));
   console.log('tools used', tools.join(', '));
-  return reply;
 }
 
 const sizes = Array.from({ length: calls }, (_, i) => (values.size === 'both' ? (i % 2 ? 'large' : 'small') : values.size) as Size);
@@ -154,7 +136,8 @@ const name = [client, model, values.size, ...(values.withhold ? ['withheld'] : [
 await writeFile(path.join(runsDir, `${name}.jsonl`), output);
 
 const events = output.split('\n').filter((line) => line.startsWith('{')).map((line) => JSON.parse(line) as Event);
-const reply = report(events);
+const reply = replyFrom(events);
+report(events);
 console.log(`${((Date.now() - started) / 1000).toFixed(0)} s`);
 
 if (ended) {
