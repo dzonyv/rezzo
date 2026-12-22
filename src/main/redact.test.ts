@@ -26,6 +26,12 @@ describe('redactPaths', () => {
     ["open '\\\\?\\UNC\\nas01\\Tajni\\ep.mov'", "open '[path].mov'"],
     ["open '\\\\?\\C:\\Tajni gost\\ep.mov'", "open '[path].mov'"],
     ['//nas01/Tajni/ep.mov: Permission denied', '[path].mov: Permission denied'],
+    // WebDAV as Windows writes it, and a volume without a letter.
+    ['\\\\files.gost.example@SSL\\DavWWWRoot\\Klijent\\Interview.mp4: gone', '[path].mp4: gone'],
+    ["open '\\\\files.gost.example@SSL@8443\\DavWWWRoot\\Klijent\\Interview.mp4'", "open '[path].mp4'"],
+    ['//files.gost.example@SSL/DavWWWRoot/Klijent/Interview.mp4: gone', '[path].mp4: gone'],
+    ['"\\\\\\\\files.gost.example@8080\\\\DavWWWRoot\\\\Klijent\\\\Interview.mp4"', '"[path].mp4"'],
+    ["open '\\\\?\\Volume{0a1b-2c}\\Tajni\\x.mp4'", "open '[path].mp4'"],
     // URLs.
     ['at file:///C:/Users/Korisnik/Tajni%20gost/%C5%A0e%C4%87er/x.mjs:12:3', 'at file:///[path].mjs:12:3'],
     ['at file:///C:/Users/Korisnik/Tajni gost/x.mjs:12:3', 'at file:///[path].mjs:12:3'],
@@ -63,6 +69,7 @@ describe('redactPaths', () => {
       ['spawn C:\\Users\\Korisnik\\Tajni apps\\Rezzo\\resources\\ffmpeg.exe -i \\\\nas01\\Tajni\\Gost.mp4', 'spawn [app]\\ffmpeg.exe -i [path].mp4'],
       ["C:\\Users\\Korisnik\\Tajni apps\\Rezzo\\resources\\ffmpeg.exe -i '\\\\?\\UNC\\nas01\\Tajni\\Gost.mp4'", "[app]\\ffmpeg.exe -i '[path].mp4'"],
       ['C:\\Users\\Korisnik\\Tajni apps\\Rezzo\\resources\\ffmpeg.exe -i //nas01/Tajni/Gost.mp4 -y D:\\Gost\\b.mp4', '[app]\\ffmpeg.exe -i [path].mp4 [path].mp4'],
+      ['C:\\Users\\Korisnik\\Tajni apps\\Rezzo\\resources\\ffmpeg.exe -i \\\\gost@SSL@443\\DavWWWRoot\\x.mp4', '[app]\\ffmpeg.exe -i [path].mp4'],
       ['C:\\Users\\Korisnik\\Tajni apps\\Rezzo\\resources\\ffmpeg.exe -i \\\\?\\D:\\Tajni\\Gost.mp4', '[app]\\ffmpeg.exe -i [path].mp4'],
       ['C:\\Users\\Korisnik\\Tajni apps\\Rezzo\\resources\\ffmpeg.exe path=C%3A%5CTajni%5CGost.mp4', '[app]\\ffmpeg.exe path=[path].mp4'],
       ['"C:\\\\Users\\\\Korisnik\\\\Tajni apps\\\\Rezzo\\\\resources\\\\x.exe \\\\\\\\nas01\\\\Tajni\\\\Gost.mp4"', '"[app]\\x.exe [path].mp4"'],

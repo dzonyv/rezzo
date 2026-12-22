@@ -19,10 +19,12 @@ const EXTENSION = new RegExp(String.raw`\.(?:${EXTENSIONS})(?![\p{L}\p{N}])`, 'g
 
 /** A drive: C:\, C:/, with \\?\ in front, after file:///, with the backslashes doubled as in JSON. */
 const DRIVE = String.raw`(?:(?<!\\)\\{2,}[?.]\\+)?(?:(?<![\p{L}\p{N}])|(?<=\\[nrt]))[a-z]:[\\/]`;
-/** A network share: \\server\share, also as \\?\UNC\server\share. */
-const SHARE = String.raw`(?<!\\)\\{2,}(?:[?.]\\+UNC\\+)?[\p{L}\p{N}_.$-]+\\+(?=[^\s\\])`;
+/** A server's name. Not only letters and digits: Windows writes WebDAV as \\server@SSL@port\DavWWWRoot. */
+const SERVER = String.raw`[^\s\\/<>:"|?*]+`;
+/** A network share: \\server\share, also as \\?\UNC\server\share; and \\?\Volume{…}\, a drive without a letter. */
+const SHARE = String.raw`(?<!\\)\\{2,}(?:\?\\+|\.\\+UNC\\+)?${SERVER}\\+(?=[^\s\\])`;
 /** The same with forward slashes, and file://server/share. The lookbehind leaves https:// alone. */
-const SHARE_URL = String.raw`(?:(?<=file:)/{2,}|(?<![\p{L}\p{N}:/\\])//)[\p{L}\p{N}_.$-]+/(?=[^\s/])`;
+const SHARE_URL = String.raw`(?:(?<=file:)/{2,}|(?<![\p{L}\p{N}:/\\])//)${SERVER}/(?=[^\s/])`;
 /** A whole path encoded into a URL, as in rezzo-media://file/?path=C%3A%5C… */
 const ENCODED = String.raw`(?:(?<![\p{L}\p{N}])[a-z]%3A|%5C%5C)[^\s"<>:&]*`;
 /**
