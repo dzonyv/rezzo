@@ -268,7 +268,8 @@ export async function saveAndClose(app: ElectronApplication, page: Page, file: s
   await page.getByRole('button', { name: 'Close project' }).click();
 }
 
-const running = (pid: number): boolean => {
+/** Whether a process with this id exists. */
+export const running = (pid: number): boolean => {
   try {
     process.kill(pid, 0);
     return true;
