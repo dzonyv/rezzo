@@ -47,3 +47,33 @@ test('pictures of another size, or in another order, make the run incomplete', (
   assert.deepEqual(problems(rows, issued, ['large', 'large']), ['asked for large, large, the tool sent small, large']);
   assert.deepEqual(problems(rows, issued, ['large', 'small']), ['asked for large, small, the tool sent small, large']);
 });
+
+test('"not seen" with a description is a contradiction, not a clean "not seen"', () => {
+  const blind = (picture: string, rest: object) => JSON.stringify({ picture, seen: false, ...rest });
+  const right = { number: '54321', shapes: ['red circle', 'blue square', 'green cross'] };
+  for (const rest of [right, { number: right.number }, { shapes: right.shapes }]) {
+    assert.deepEqual(check(blind('aaaaaa', {}), blind('bbbbbb', rest)), {
+      verdicts: ['not seen', 'contradictory'],
+      problems: ['said not seen but described anyway: bbbbbb'],
+    });
+  }
+  assert.deepEqual(check(blind('aaaaaa', { number: null, shapes: [] }), blind('bbbbbb', { number: '' })), {
+    verdicts: ['not seen', 'not seen'],
+    problems: [],
+  });
+});
+
+test('a description of a picture that was left out fails the control run', () => {
+  const control = new Map([...issued].map(([id, sent]): [string, Answer] => [id, { ...sent, withheld: true }]));
+  const rows = score([line('aaaaaa', '12345'), line('bbbbbb', '11111')].join('\n'), control);
+  assert.deepEqual(problems(rows, control, ['small', 'large']), ['described without a picture: aaaaaa, bbbbbb']);
+});
+
+test('a shape has to be named exactly, without alternatives', () => {
+  const shapes = (first: string) =>
+    score(JSON.stringify({ picture: 'aaaaaa', seen: true, number: '12345', shapes: [first, 'blue square', 'green cross'] }), issued)[0]!;
+  assert.equal(shapes('red circle').verdict, 'right');
+  assert.equal(shapes(' Red  Circle ').verdict, 'right');
+  for (const hedged of ['red circle or blue square', 'red circle?', 'red']) assert.equal(shapes(hedged).verdict, 'wrong');
+  assert.deepEqual([shapes('red circle or blue square').colours, shapes('red circle or blue square').shapes], [2, 2]);
+});

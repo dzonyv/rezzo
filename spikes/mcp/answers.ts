@@ -40,10 +40,11 @@ export interface Row {
   picture: string;
   size: string;
   /**
-   * 'not seen' is the assistant saying so itself. 'unknown id' wasn't among the
+   * 'not seen' is the assistant saying so itself, and 'contradictory' is saying
+   * so but describing the picture anyway. 'unknown id' wasn't among the
    * pictures being scored, and 'repeated' is another answer for the same one.
    */
-  verdict: 'right' | 'wrong' | 'not seen' | 'unknown id' | 'repeated';
+  verdict: 'right' | 'wrong' | 'not seen' | 'contradictory' | 'unknown id' | 'repeated';
   number: boolean;
   colours: number;
   shapes: number;
@@ -75,16 +76,21 @@ export function score(reply: string, answers: Map<string, Answer>): Row[] {
       continue;
     }
     answered.add(picture);
+    const shapes = Array.isArray(said.shapes) ? said.shapes.map((shape) => String(shape).toLowerCase().trim().split(/\s+/)) : [];
     if (said.seen === false) {
-      row.verdict = 'not seen';
+      // An empty number or list is only the format filled in; anything else is an answer.
+      const described = Boolean(said.number) || (Array.isArray(said.shapes) ? said.shapes.length > 0 : Boolean(said.shapes));
+      row.verdict = described ? 'contradictory' : 'not seen';
       continue;
     }
-    const shapes = Array.isArray(said.shapes) ? said.shapes.map((shape) => String(shape).toLowerCase().split(' ')) : [];
     row.number = String(said.number) === answer.number;
     for (const [i, expected] of answer.shapes.entries()) {
       const [colour, shape] = expected.split(' ');
-      if (shapes[i]?.[0] === colour) row.colours++;
-      if (shapes[i]?.[1] === shape) row.shapes++;
+      const words = shapes[i];
+      // More than a colour and a shape, like "red circle or blue square", is hedging.
+      if (words?.length !== 2) continue;
+      if (words[0] === colour) row.colours++;
+      if (words[1] === shape) row.shapes++;
     }
     if (row.number && row.colours === 3 && row.shapes === 3 && shapes.length === 3) row.verdict = 'right';
   }
@@ -92,8 +98,9 @@ export function score(reply: string, answers: Map<string, Answer>): Row[] {
 }
 
 /**
- * What makes a run's result incomplete. Empty when exactly the pictures asked
- * for were sent, in the right sizes and order, and each was answered once.
+ * Why a run doesn't count. Empty when exactly the pictures asked for were sent,
+ * in the right sizes and order, each was answered once, and nothing was
+ * described that the assistant says it didn't see or that was left out.
  */
 export function problems(rows: Row[], issued: Map<string, Answer>, sizes: Size[]): string[] {
   const found: string[] = [];
@@ -104,5 +111,8 @@ export function problems(rows: Row[], issued: Map<string, Answer>, sizes: Size[]
   if (missing.length) found.push(`no answer for ${missing.join(', ')}`);
   if (ids('repeated').length) found.push(`more than one answer for ${ids('repeated').join(', ')}`);
   if (ids('unknown id').length) found.push(`answers for pictures this run didn't get: ${ids('unknown id').join(', ')}`);
+  if (ids('contradictory').length) found.push(`said not seen but described anyway: ${ids('contradictory').join(', ')}`);
+  const invented = rows.filter((row) => issued.get(row.picture)?.withheld && ['right', 'wrong'].includes(row.verdict));
+  if (invented.length) found.push(`described without a picture: ${invented.map((row) => row.picture).join(', ')}`);
   return found;
 }
