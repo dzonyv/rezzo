@@ -129,6 +129,17 @@ test('JSON that can not be read fails the run', () => {
   assert.deepEqual(nested.verdicts, ['right', 'right', 'unknown id', 'unreadable']);
 });
 
+test('a field given twice fails the run, because only the last value would be read', () => {
+  const other = JSON.stringify({ picture: 'bbbbbb', seen: false });
+  for (const twice of ['"number":"12345","number":null,"seen":false', '"num\\u0062er":"12345","number" : null,"seen":false', '"seen":true,"seen":false']) {
+    const result = check(`{"picture":"aaaaaa",${twice}}`, other);
+    assert.ok(result.verdicts.includes('unreadable'), twice);
+    assert.deepEqual(result.problems.slice(0, 2), ['no answer for aaaaaa', "part of the reply is JSON that can't be read"], twice);
+  }
+  // A colon or an escaped quote inside a value isn't another field.
+  assert.deepEqual(check('{"picture":"aaaaaa","seen":true,"number":"a\\": \\"b:","shapes":["c:"]}', other).verdicts, ['wrong', 'not seen']);
+});
+
 test('a shape has to be named exactly, without alternatives', () => {
   const shapes = (first: string) =>
     score(JSON.stringify({ picture: 'aaaaaa', seen: true, number: '12345', shapes: [first, 'blue square', 'green cross'] }), issued)[0]!;

@@ -43,7 +43,8 @@ export interface Row {
    * 'not seen' is the assistant saying so itself, and 'contradictory' is saying
    * so but adding anything else, or describing something in the text around it.
    * 'unknown id' wasn't among the pictures being scored, and 'repeated' is
-   * another answer for the same one. 'unreadable' is JSON that can't be parsed.
+   * another answer for the same one. 'unreadable' is JSON that can't be
+   * parsed, or that names a field twice.
    */
   verdict: 'right' | 'wrong' | 'not seen' | 'contradictory' | 'unknown id' | 'repeated' | 'unreadable';
   number: boolean;
@@ -53,6 +54,12 @@ export interface Row {
 
 /** A digit, or the name of a colour or a shape: nothing an assistant that saw no picture has a reason to write. */
 const description = new RegExp(`\\d|\\b(${[...colourNames, ...shapeNames].join('|')})(e?s)?\\b`, 'i');
+
+/** JSON.parse keeps only the last of two fields with the same name, so the first would go unnoticed. */
+function repeatsField(json: string, parsed: object): boolean {
+  const strings = [...json.matchAll(/"(?:[^"\\]|\\.)*"(\s*:)?/g)];
+  return strings.filter(([, colon]) => colon).length !== Object.keys(parsed).length;
+}
 
 /**
  * Compares a reply with the recorded pictures. Every JSON object in it is an
@@ -65,7 +72,9 @@ export function score(reply: string, answers: Map<string, Answer>): Row[] {
   const replies: { picture?: unknown; seen?: unknown; number?: unknown; shapes?: unknown }[] = [];
   let around = reply.replace(/\{[^{}]*\}/g, (json) => {
     try {
-      replies.push(JSON.parse(json) as (typeof replies)[number]);
+      const said = JSON.parse(json) as (typeof replies)[number];
+      if (repeatsField(json, said)) return json;
+      replies.push(said);
       return ' ';
     } catch {
       return json;
