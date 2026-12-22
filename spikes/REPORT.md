@@ -722,11 +722,11 @@ Every call draws a new 9:16 picture with a five-digit number about as tall as a 
 | | gpt-6-luna | 8 of 9 | 6 of 9 |
 | Claude Desktop 19.39161.7 | not noted | 3 of 3 | 3 of 3 |
 
-- **All three assistants pass pictures on to the model.** As a control, the same tool ran without sending the picture: Opus (4 calls) and gpt-6.3-astra (8 calls) said every time that they saw none, so the right answers aren't guesses. The control wasn't run in Claude Desktop, but nobody guesses six numbers and eighteen shapes. It introduced itself to the server as `local-agent-mode-pictures`, and it doesn't report tokens.
+- **All three assistants pass pictures on to the model.** As a control, the same tool ran without sending the picture: Opus (4 calls) and gpt-6.3-astra (8 calls) said every time that they saw none, so the right answers aren't guesses. The control wasn't run in Claude Desktop, but nobody guesses six numbers and eighteen shapes. It introduced itself to the server as `local-agent-mode-pictures`. Its token use wasn't noted.
 - **gpt-6-luna sees the picture but misreads digits.** In its four misses every colour and shape was right and one or two digits were wrong (22336 read as 22356). It did no better on the large pictures, so a bigger picture isn't the fix. It shouldn't be trusted to check small text.
 - **Small pictures are enough for this and much cheaper.** In Claude Code a small one takes about 125 tokens and a large one about 880, on top of about 70 for the call itself. Codex reports only a total for the whole run; from its debug log and the difference to the control run, it's about 70 and roughly 500.
 - **Every picture stays in the conversation**, so it's sent again with each later request, mostly from the cache.
 
 Not measured: real frames, where text sits on a moving, busy picture. That's what the trial's badly placed title is for. Claude Code also has a setting this run turned off: normally it saves each picture to a file as well and tells the model where.
 
-**For the trial:** Claude Code, Codex CLI and Claude Desktop can all go in, with pictures 360 px high to start with. Use a Codex model at the level of gpt-6.2-sol or gpt-6.3-astra, not gpt-6-luna. Token budgets can be checked only in the two command-line ones.
+**For the trial:** Claude Code, Codex CLI and Claude Desktop can all go in, with pictures 360 px high to start with. Use a Codex model at the level of gpt-6.2-sol or gpt-6.3-astra, not gpt-6-luna. Token use is known only for the two command-line ones, so whether a budget can be checked in Claude Desktop is still open.
