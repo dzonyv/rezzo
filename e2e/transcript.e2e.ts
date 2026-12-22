@@ -166,6 +166,61 @@ describe('transcript', () => {
     expect(await words(page)).toContain('veče, pričamo Đokoviću.');
   });
 
+  it('starts afresh when the next word to correct has the same number as the last', async () => {
+    const before = await words(page);
+    const editor = page.getByRole('textbox', { name: 'Correct the word' });
+    const undo = page.getByRole('button', { name: 'Undo', exact: true });
+
+    // Delete at the end joins the next word on; the editor stays at the same number, now with the joined word.
+    await page.locator('.w', { hasText: 'Dobro' }).dblclick();
+    await page.keyboard.press('End');
+    await page.keyboard.press('Delete');
+    await expect.poll(() => editor.inputValue()).toBe('Dobroveče,');
+    await page.keyboard.type('Zdravo,');
+    await page.keyboard.press('Enter');
+    await expect.poll(() => editor.count()).toBe(0);
+    expect(await words(page)).toContain('Zdravo, pričamo');
+    await undo.click();
+    await undo.click();
+    expect(await words(page)).toBe(before);
+
+    // A word cleared with Tab is deleted, and the word after it takes its number.
+    for (const key of ['Enter', 'Escape']) {
+      await page.locator('.w', { hasText: 'Dobro' }).dblclick();
+      await page.keyboard.press('Backspace');
+      await page.keyboard.press('Tab');
+      await expect.poll(() => editor.inputValue()).toBe('veče,');
+      await page.keyboard.type('jutro,');
+      await page.keyboard.press(key);
+      await expect.poll(() => editor.count()).toBe(0);
+      expect(await words(page)).toContain(key === 'Enter' ? 'jutro, pričamo' : 'veče, pričamo');
+      if (key === 'Enter') await undo.click();
+      await undo.click();
+      expect(await words(page)).toBe(before);
+    }
+
+    // Two words that read the same: the text in the box doesn't change, but it's another word.
+    await page.locator('.w', { hasText: 'Dobro' }).dblclick();
+    await page.keyboard.type('ma ma');
+    await page.keyboard.press('Enter');
+    await page.locator('.w', { hasText: /^ma $/ }).first().dblclick();
+    await page.keyboard.press('Backspace');
+    await page.keyboard.press('Tab');
+    await expect.poll(() => editor.inputValue()).toBe('ma');
+    await page.keyboard.type('Dobro');
+    await page.keyboard.press('Enter');
+    await expect.poll(() => editor.count()).toBe(0);
+    expect(await words(page)).toBe(before);
+
+    // Nothing to join after the last word: the editor stays on it and still listens.
+    await page.locator('.segment-text .w').last().dblclick();
+    await page.keyboard.press('End');
+    await page.keyboard.press('Delete');
+    await page.keyboard.press('Escape');
+    await expect.poll(() => editor.count()).toBe(0);
+    expect(await words(page)).toBe(before);
+  });
+
   it('jumps to the next unsure word', async () => {
     await page.locator('.w', { hasText: 'veče,' }).click();
     await page.keyboard.press('Control+ArrowDown');

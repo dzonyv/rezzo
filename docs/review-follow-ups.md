@@ -8,6 +8,8 @@ remain open. Use synthetic media and temporary profiles for reproductions.
 
 ### 6. Word editor stops accepting changes at the same index
 
+**Addressed:** every start of the editor gets a fresh text box.
+
 In one segment, place the caret at the end of “danas” in “danas pričamo” and
 press Delete. The joined word is stored, but the input still shows “danas” and
 Enter ignores the next correction. Clearing the word and pressing Tab can also

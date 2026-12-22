@@ -91,7 +91,7 @@ export function TranscriptView({ transcript, source }: { transcript: Transcript;
     virtualizer.scrollToIndex(activeSegment, { align: 'auto' });
   }, [activeSegment, virtualizer]);
 
-  const editing = useEditing();
+  const { index: editing, session } = useEditing();
   const editingWord = editing !== null ? flat.words[editing] : undefined;
   // Opening the editor on a word shows that word in the player, paused.
   const shownForEdit = useRef<number | null>(null);
@@ -313,6 +313,7 @@ export function TranscriptView({ transcript, source }: { transcript: Transcript;
                 selection={selection}
                 marks={marks}
                 editing={editingWord?.segment === row.index ? editingWord.index : -1}
+                session={editingWord?.segment === row.index ? session : -1}
                 onFinish={editingWord?.segment === row.index ? finish : undefined}
               />
             </div>
@@ -503,6 +504,7 @@ const SegmentRow = memo(function SegmentRow({
   selection,
   marks,
   editing,
+  session,
   onFinish,
 }: {
   segment: Segment;
@@ -514,6 +516,8 @@ const SegmentRow = memo(function SegmentRow({
   marks: Uint8Array;
   /** The word being corrected, if it's in this segment; -1 otherwise. */
   editing: number;
+  /** Which start of the editor this is; each one gets a fresh text box, also on the same word number. */
+  session: number;
   onFinish: ((index: number, f: Finish) => void) | undefined;
 }) {
   const { t } = useTranslation();
@@ -535,7 +539,7 @@ const SegmentRow = memo(function SegmentRow({
           if (index === editing && onFinish) {
             return (
               <span key={index} className="w editing">
-                <WordEditor text={w.text} onFinish={(f) => onFinish(index, f)} onListen={() => playAround(w.start)} />{' '}
+                <WordEditor key={session} text={w.text} onFinish={(f) => onFinish(index, f)} onListen={() => playAround(w.start)} />{' '}
               </span>
             );
           }

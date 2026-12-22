@@ -5,14 +5,24 @@
 import { useStore } from 'zustand';
 import { createStore } from 'zustand/vanilla';
 
-export const editingStore = createStore<{ index: number | null }>()(() => ({ index: null }));
+interface Editing {
+  index: number | null;
+  /**
+   * Goes up with every start. The word's number alone can't tell one
+   * correction from the next: after a join or a deletion the editor often
+   * goes on at the same number, on a different word.
+   */
+  session: number;
+}
 
-export function useEditing(): number | null {
-  return useStore(editingStore, (s) => s.index);
+export const editingStore = createStore<Editing>()(() => ({ index: null, session: 0 }));
+
+export function useEditing(): Editing {
+  return useStore(editingStore);
 }
 
 export function startEditing(index: number): void {
-  editingStore.setState({ index });
+  editingStore.setState((s) => ({ index, session: s.session + 1 }));
 }
 
 export function stopEditing(): void {
