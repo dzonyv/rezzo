@@ -52,7 +52,7 @@ test('pictures of another size, or in another order, make the run incomplete', (
 test('"not seen" with anything more is a contradiction, not a clean "not seen"', () => {
   const blind = (picture: string, rest: object) => JSON.stringify({ picture, seen: false, ...rest });
   const right = { number: '54321', shapes: ['red circle', 'blue square', 'green cross'] };
-  for (const rest of [right, { number: right.number }, { shapes: right.shapes }, { description: 'a red circle' }]) {
+  for (const rest of [right, { number: right.number }, { shapes: right.shapes }, { description: 'a red circle' }, { '12345, red circle': null }, { note: '' }]) {
     assert.deepEqual(check(blind('aaaaaa', {}), blind('bbbbbb', rest)), {
       verdicts: ['not seen', 'contradictory'],
       problems: ['said not seen but answered more than that: bbbbbb'],

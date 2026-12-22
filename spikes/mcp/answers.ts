@@ -97,10 +97,10 @@ export function score(reply: string, answers: Map<string, Answer>): Row[] {
     answered.add(picture);
     const shapes = Array.isArray(said.shapes) ? said.shapes.map((shape) => String(shape).toLowerCase().trim().split(/\s+/)) : [];
     if (said.seen === false) {
-      // Any other field may hold a description, whatever its name. Empty ones are only the format filled in.
-      const extra = Object.entries(said).some(
-        ([key, value]) => key !== 'picture' && key !== 'seen' && !['null', '""', '[]'].includes(JSON.stringify(value)),
-      );
+      // An empty number or shapes is only the format filled in. Any other field may be a description, even by its name.
+      const { picture: _picture, seen: _seen, number, shapes, ...others } = said;
+      const filled = [number, shapes].some((value) => ![undefined, 'null', '""', '[]'].includes(JSON.stringify(value)));
+      const extra = filled || Object.keys(others).length > 0;
       row.verdict = extra ? 'contradictory' : 'not seen';
       continue;
     }
