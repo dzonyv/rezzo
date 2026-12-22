@@ -102,6 +102,20 @@ node suggest/score.ts <id> [--fit]                       # every picks file agai
 
 llama.cpp (Vulkan, CUDA and CPU builds of b12847) goes in `vendor/bin/llama-<backend>/`, GGUF models in `models/llm/`; neither is in `tools.json` yet. Everything made from speech lands in `D:\RezzoMedia\suggest` (or `REZZO_SUGGEST`).
 
+## Picture check for AI assistants (MCP)
+
+A small MCP server whose one tool returns a random picture, to see whether the model in each assistant gets to see it.
+
+```
+node mcp/run.ts claude [--model sonnet] [--size small|large|both] [--calls 6]
+node mcp/run.ts codex --model <name>
+node mcp/run.ts claude --withhold      # control: no picture is sent, the right reply is "not seen"
+node mcp/prompt.ts                     # the same question, for pasting into Claude Desktop
+node mcp/score.ts <reply.txt>          # scores a reply copied from there
+```
+
+`claude` and `codex` have to be installed and signed in, and every run uses some of your plan. Neither one's configuration is changed. What the pictures showed and the raw output land in `D:\RezzoMedia\mcp` (or `REZZO_MCP`), away from where an assistant would come across them.
+
 ## Footage
 
 Real clips go in `D:\RezzoMedia\phase0\` (or wherever `REZZO_MEDIA` points), never in the repo. Transcripts, frames and debug videos made from them are written there too.

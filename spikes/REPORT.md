@@ -705,3 +705,28 @@ The question: can the app drop the sr/hr/bs picker and always use `sr`? The worr
 - Accuracy says the same as before: with turbo q5_0, `sr` is 24.6% WER over the three corrected clips against 26.6% for `hr` (table above).
 
 The sample is small: four clips of about a minute, with about ten words that differ between ekavian and ijekavian in all. It's enough to drop the picker, since nothing points the other way. A longer ijekavian recording would be worth a look if Croatian or Bosnian users report ekavian in their transcripts.
+
+## Picture check for AI assistants (2026-12-22)
+
+The question, step 1 of "Working from an AI assistant (MCP)" in the roadmap: when an MCP tool returns a picture, does the model see it? The scripts are in `mcp/`.
+
+Every call draws a new 9:16 picture with a five-digit number about as tall as a caption (6% of the height) and three coloured shapes. The text next to it is only a random id. The assistant ran in an empty folder, without tools for running commands, and its events show it called nothing but the picture tool. A picture counts as right only if the number, all three colours and all three shapes are.
+
+| Assistant | Model | 202 × 360 | 608 × 1080 |
+|---|---|---|---|
+| Claude Code 2.1.331 | Opus 5.5 (its default) | 7 of 7 | 7 of 7 |
+| | Sonnet 5.5 | 3 of 3 | 3 of 3 |
+| | Haiku 5.5 | 3 of 3 | 3 of 3 |
+| Codex CLI 0.173.0 | gpt-6.3-astra | 18 of 18 | 18 of 18 |
+| | gpt-6.2-sol | 3 of 3 | 3 of 3 |
+| | gpt-6-luna | 8 of 9 | 6 of 9 |
+| Claude Desktop | | not tested | not tested |
+
+- **Both command-line assistants pass pictures on to the model.** As a control, the same tool ran without sending the picture: Opus (4 calls) and gpt-6.3-astra (8 calls) said every time that they saw none, so the right answers aren't guesses.
+- **gpt-6-luna sees the picture but misreads digits.** In its four misses every colour and shape was right and one or two digits were wrong (22336 read as 22356). It did no better on the large pictures, so a bigger picture isn't the fix. It shouldn't be trusted to check small text.
+- **Small pictures are enough for this and much cheaper.** In Claude Code a small one takes about 125 tokens and a large one about 880, on top of about 70 for the call itself. Codex reports only a total for the whole run; from its debug log and the difference to the control run, it's about 70 and roughly 500.
+- **Every picture stays in the conversation**, so it's sent again with each later request, mostly from the cache.
+
+Not measured: real frames, where text sits on a moving, busy picture. That's what the trial's badly placed title is for. Claude Code also has a setting this run turned off: normally it saves each picture to a file as well and tells the model where.
+
+**For the trial:** Claude Code and Codex CLI can both go in, with pictures 360 px high to start with. Use a Codex model at the level of gpt-6.2-sol or gpt-6.3-astra, not gpt-6-luna. Claude Desktop can't be counted on until someone has tried it.
