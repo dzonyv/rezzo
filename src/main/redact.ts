@@ -48,10 +48,15 @@ function plain(file: string): string {
   return text.replace(/[\\/]+/g, '\\').replace(/^\\[?.]\\/, '');
 }
 
-/** The part of `found` that is the path; what follows it on the line was only taken along because names can have spaces. */
-function pathLength(found: string, before: string): number {
-  // In quotes, it ends at the last one that isn't an apostrophe inside a name.
-  if (before === "'" || before === '`') {
+/**
+ * The part of `found` that is the path; what follows it on the line was
+ * only taken along because names can have spaces. `cut`: the message was
+ * cut off at the end of `found`.
+ */
+function pathLength(found: string, before: string, cut: boolean): number {
+  // In quotes, it ends at the last one that isn't an apostrophe inside a name. In a message
+  // that was cut off, the closing quote may be missing, and then all of the rest can be the name.
+  if (!cut && (before === "'" || before === '`')) {
     for (let at = found.lastIndexOf(before); at >= 0; at = found.lastIndexOf(before, at - 1)) {
       const after = found.slice(at + 1);
       if (/[\\/]/.test(after)) break;
@@ -66,7 +71,8 @@ function pathLength(found: string, before: string): number {
 export function redactPaths(text: string, appFolders: readonly string[] = []): string {
   const roots = appFolders.map((f) => `${plain(f).replace(/\\$/, '')}\\`);
   return text.replace(PATHS, (found: string, at: number) => {
-    const length = pathLength(found, text[at - 1] ?? '');
+    const cut = found.endsWith('…') && /^(?:[\r\n]|$)/.test(text.slice(at + found.length, at + found.length + 1));
+    const length = pathLength(found, text[at - 1] ?? '', cut);
     const file = plain(found.slice(0, length));
     const tail = found.slice(length);
     const root = roots.find((r) => file.toLowerCase().startsWith(r.toLowerCase()));

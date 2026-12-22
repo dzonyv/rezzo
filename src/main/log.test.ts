@@ -87,12 +87,21 @@ describe('log', () => {
     expect(text).not.toMatch(/Tajni|bbb/);
   });
 
+  it('leaves out the rest of a path that a runaway message is cut in the middle of', async () => {
+    const { log } = await import('./log.ts');
+    const end = `" open 'C:\\Video\\Smiths' Tajni`;
+    log('error', 'page', `"C:\\${'a'.repeat(40_000 - 4 - end.length)}${end} Gost.mp4'`);
+    const [line] = await lines();
+    expect(line).toContain('open');
+    expect(line).not.toMatch(/Tajni|Gost/);
+  });
+
   it('takes a runaway message without holding things up', async () => {
     const { log } = await import('./log.ts');
     const started = performance.now();
     log('error', 'page', `C:\\${'Tajni gost '.repeat(3_000_000)}`);
     expect(performance.now() - started).toBeLessThan(1000);
-    expect((await lines())[0]).toMatch(/\[page\] \[path\]\s*$/);
+    expect((await lines())[0]).toMatch(/\[page\] \[path\]…$/);
   });
 
   it('goes over the files of older versions once, and keeps the rest of them', async () => {

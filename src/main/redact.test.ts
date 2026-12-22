@@ -21,6 +21,11 @@ describe('redactPaths', () => {
     // A list, and a path the line ends in the middle of.
     ['never opened: C:\\Tajni a\\x.png, D:\\Gost.png', 'never opened: [path].png, [path].png'],
     ["open 'C:\\Tajni\\Gost's vid…", "open '[path]…"],
+    // Cut off before the closing quote, so the last one there is may be an apostrophe.
+    ["open 'C:\\Video\\Smiths' Tajni Gost.mp…", "open '[path]…"],
+    ["open 'C:\\Video\\Smiths' Tajni Gost.mp…\n2026 warn", "open '[path]…\n2026 warn"],
+    ["rename 'C:\\Gost\\a.mp4' -> 'D:\\Smiths' Tajni…", "rename '[path].mp4' -> '[path]…"],
+    ["open 'C:\\Tajni\\Gost.mp4'…", "open '[path].mp4'…"],
     // Network shares, long-path prefixes.
     ['\\\\nas01\\Tajni klijent\\ep.mov: Permission denied', '[path].mov: Permission denied'],
     ["open '\\\\?\\UNC\\nas01\\Tajni\\ep.mov'", "open '[path].mov'"],

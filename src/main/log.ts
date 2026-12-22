@@ -50,10 +50,11 @@ let second = { at: 0, written: 0, dropped: 0 };
 /** The file couldn't be started over this run; it isn't tried again on every line. */
 let stuck = false;
 
+const cutTo = (message: string, length: number): string => (message.length > length ? `${message.slice(0, length)}…` : message);
+
 /** One line in the log: when, how bad, where from, what. A message of several lines is indented under it. */
 export function formatLine(when: Date, level: LogLevel, from: string, message: string): string {
-  const text = message.length > MAX_MESSAGE ? `${message.slice(0, MAX_MESSAGE)}…` : message;
-  return `${when.toISOString()} ${level.padEnd(5)} [${from}] ${text.replace(/\r?\n/g, '\n    ')}\n`;
+  return `${when.toISOString()} ${level.padEnd(5)} [${from}] ${cutTo(message, MAX_MESSAGE).replace(/\r?\n/g, '\n    ')}\n`;
 }
 
 export function log(level: LogLevel, from: string, message: string): void {
@@ -72,8 +73,8 @@ export function log(level: LogLevel, from: string, message: string): void {
   let text = '';
   if (last.repeats > 0) text += formatLine(now, 'info', 'log', `the line above came ${last.repeats} more time(s)`);
   if (second.dropped > 0) text += formatLine(now, 'info', 'log', `${second.dropped} line(s) left out, too many at once`);
-  // Cut before too, so a runaway message costs little: a path cut short still has the start it's found by.
-  text += formatLine(now, level, from, redact(message.slice(0, MAX_MESSAGE * 10)));
+  // Cut before too, so a runaway message costs little: a path cut short still has the start it's found by, and the … says it has no end.
+  text += formatLine(now, level, from, redact(cutTo(message, MAX_MESSAGE * 10)));
   last = { key, repeats: 0 };
   second.written++;
   second.dropped = 0;
