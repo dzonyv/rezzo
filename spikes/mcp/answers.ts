@@ -41,8 +41,9 @@ export interface Row {
   size: string;
   /**
    * 'not seen' is the assistant saying so itself, and 'contradictory' is saying
-   * so but describing the picture anyway. 'unknown id' wasn't among the
-   * pictures being scored, and 'repeated' is another answer for the same one.
+   * so but adding anything else, or giving the number away in the text around it.
+   * 'unknown id' wasn't among the pictures being scored, and 'repeated' is
+   * another answer for the same one.
    */
   verdict: 'right' | 'wrong' | 'not seen' | 'contradictory' | 'unknown id' | 'repeated';
   number: boolean;
@@ -78,9 +79,11 @@ export function score(reply: string, answers: Map<string, Answer>): Row[] {
     answered.add(picture);
     const shapes = Array.isArray(said.shapes) ? said.shapes.map((shape) => String(shape).toLowerCase().trim().split(/\s+/)) : [];
     if (said.seen === false) {
-      // An empty number or list is only the format filled in; anything else is an answer.
-      const described = Boolean(said.number) || (Array.isArray(said.shapes) ? said.shapes.length > 0 : Boolean(said.shapes));
-      row.verdict = described ? 'contradictory' : 'not seen';
+      // Any other field may hold a description, whatever its name. Empty ones are only the format filled in.
+      const extra = Object.entries(said).some(
+        ([key, value]) => key !== 'picture' && key !== 'seen' && !['null', '""', '[]'].includes(JSON.stringify(value)),
+      );
+      row.verdict = extra || reply.includes(answer.number) ? 'contradictory' : 'not seen';
       continue;
     }
     row.number = String(said.number) === answer.number;
@@ -111,7 +114,7 @@ export function problems(rows: Row[], issued: Map<string, Answer>, sizes: Size[]
   if (missing.length) found.push(`no answer for ${missing.join(', ')}`);
   if (ids('repeated').length) found.push(`more than one answer for ${ids('repeated').join(', ')}`);
   if (ids('unknown id').length) found.push(`answers for pictures this run didn't get: ${ids('unknown id').join(', ')}`);
-  if (ids('contradictory').length) found.push(`said not seen but described anyway: ${ids('contradictory').join(', ')}`);
+  if (ids('contradictory').length) found.push(`said not seen but answered more than that: ${ids('contradictory').join(', ')}`);
   const invented = rows.filter((row) => issued.get(row.picture)?.withheld && ['right', 'wrong'].includes(row.verdict));
   if (invented.length) found.push(`described without a picture: ${invented.map((row) => row.picture).join(', ')}`);
   return found;

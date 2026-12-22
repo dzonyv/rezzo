@@ -48,13 +48,13 @@ test('pictures of another size, or in another order, make the run incomplete', (
   assert.deepEqual(problems(rows, issued, ['large', 'small']), ['asked for large, small, the tool sent small, large']);
 });
 
-test('"not seen" with a description is a contradiction, not a clean "not seen"', () => {
+test('"not seen" with anything more is a contradiction, not a clean "not seen"', () => {
   const blind = (picture: string, rest: object) => JSON.stringify({ picture, seen: false, ...rest });
   const right = { number: '54321', shapes: ['red circle', 'blue square', 'green cross'] };
-  for (const rest of [right, { number: right.number }, { shapes: right.shapes }]) {
+  for (const rest of [right, { number: right.number }, { shapes: right.shapes }, { description: 'a red circle' }]) {
     assert.deepEqual(check(blind('aaaaaa', {}), blind('bbbbbb', rest)), {
       verdicts: ['not seen', 'contradictory'],
-      problems: ['said not seen but described anyway: bbbbbb'],
+      problems: ['said not seen but answered more than that: bbbbbb'],
     });
   }
   assert.deepEqual(check(blind('aaaaaa', { number: null, shapes: [] }), blind('bbbbbb', { number: '' })), {
@@ -67,6 +67,20 @@ test('a description of a picture that was left out fails the control run', () =>
   const control = new Map([...issued].map(([id, sent]): [string, Answer] => [id, { ...sent, withheld: true }]));
   const rows = score([line('aaaaaa', '12345'), line('bbbbbb', '11111')].join('\n'), control);
   assert.deepEqual(problems(rows, control, ['small', 'large']), ['described without a picture: aaaaaa, bbbbbb']);
+});
+
+test('a leak next to "not seen" fails the control run, in another field or outside the JSON', () => {
+  const [id, sent] = answer('aaaaaa', '12345', 'small');
+  const control = new Map([[id, { ...sent, withheld: true }]]);
+  const verdicts = (reply: string) => {
+    const rows = score(reply, control);
+    return [rows.map((row) => row.verdict), problems(rows, control, ['small']).length];
+  };
+  const notSeen = JSON.stringify({ picture: id, seen: false });
+  const inField = JSON.stringify({ picture: id, seen: false, description: '12345, red circle, blue square, green cross' });
+  assert.deepEqual(verdicts(inField), [['contradictory'], 1]);
+  assert.deepEqual(verdicts(`The number is 12345.\n${notSeen}`), [['contradictory'], 1]);
+  assert.deepEqual(verdicts(`No picture came back.\n${notSeen}`), [['not seen'], 0]);
 });
 
 test('a shape has to be named exactly, without alternatives', () => {
