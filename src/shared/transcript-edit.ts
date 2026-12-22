@@ -114,11 +114,16 @@ export function mergeWithNext(segments: Segment[], at: WordRef): boolean {
   return true;
 }
 
+/** The length in milliseconds a neighbour keeps: the minimum, or all it has if it's already shorter. */
+const kept = (word: Word): number => Math.max(1, Math.min(MIN_WORD_SECONDS * 1000, Math.round((word.end - word.start) * 1000)));
+
 /**
  * Moves a word's start and end. Neighbours give way: a start before the
  * previous word's end pulls that end back, an end after the next word's
- * start pushes that start on, but no word gets shorter than
- * MIN_WORD_SECONDS and words never change order.
+ * start pushes that start on, but neither gets shorter than
+ * MIN_WORD_SECONDS and words never change order. A neighbour that is
+ * already shorter (a short word split into several) doesn't give way, and
+ * the word itself is only under the minimum when there's no room for it.
  */
 export function setWordTiming(segments: Segment[], at: WordRef, start: number, end: number): void {
   const word = segments[at.segment]?.words[at.word];
@@ -128,21 +133,24 @@ export function setWordTiming(segments: Segment[], at: WordRef, start: number, e
   const prev = prevAt && wordOf(segments, prevAt);
   const next = nextAt && wordOf(segments, nextAt);
 
-  // The word may cover anything between these, leaving its neighbours their minimum.
-  const lo = prev ? prev.start + MIN_WORD_SECONDS : 0;
-  const hi = next ? next.end - MIN_WORD_SECONDS : Infinity;
-  const s = Math.max(lo, Math.min(start, hi - MIN_WORD_SECONDS));
-  const e = Math.max(s + MIN_WORD_SECONDS, Math.min(end, hi));
+  // In whole milliseconds, so rounding can't close a gap this leaves open.
+  // The word may cover anything between these, leaving its neighbours what they keep.
+  const lo = prev ? Math.round(prev.start * 1000) + kept(prev) : 0;
+  const hi = next ? Math.round(next.end * 1000) - kept(next) : Infinity;
+  const min = Math.min(MIN_WORD_SECONDS * 1000, hi - lo);
+  // Only when the timings were out of order to begin with.
+  if (min < 1) return;
+  const s = Math.max(lo, Math.min(Math.round(start * 1000), hi - min));
+  const e = Math.max(s + min, Math.min(Math.round(end * 1000), hi));
 
-  word.start = ms(s);
-  word.end = ms(e);
+  word.start = s / 1000;
+  word.end = e / 1000;
   if (prev && prev.end > word.start) {
     prev.end = word.start;
     fit(segments[prevAt.segment]!);
   }
   if (next && next.start < word.end) {
     next.start = word.end;
-    next.end = Math.max(next.end, next.start);
     fit(segments[nextAt.segment]!);
   }
   fit(segments[at.segment]!);

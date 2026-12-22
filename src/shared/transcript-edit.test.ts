@@ -133,4 +133,72 @@ describe('setWordTiming', () => {
     setWordTiming(s, { segment: 0, word: 0 }, 1.5, 1.2);
     expect(s[0]!.words[0]).toMatchObject({ start: 1.5, end: 1.54 });
   });
+
+  /** An 80 ms word split into four: 20 ms each, under the minimum. */
+  const short = (): Segment[] => {
+    const s = [seg(w('aiai', 0, 0.08))];
+    setWordText(s, { segment: 0, word: 0 }, 'a i a i');
+    return s;
+  };
+  const times = (segments: Segment[]) => segments.flatMap((x) => x.words.map((y) => [y.start, y.end]));
+
+  it('leaves words too short to give way where they are', () => {
+    const s = short();
+    setWordTiming(s, { segment: 0, word: 1 }, 0.04, 0.04);
+    expect(times(s)).toEqual([[0, 0.02], [0.02, 0.04], [0.04, 0.06], [0.06, 0.08]]);
+  });
+
+  it('gives a word what room there is when that is less than the minimum', () => {
+    // 50 ms from the previous word's start to the next one's end, whose own 10 ms stay theirs.
+    const s = [seg(w('a', 1, 1.01), w('i', 1.015, 1.03), w('a', 1.04, 1.05))];
+    setWordTiming(s, { segment: 0, word: 1 }, 1.02, 1.021);
+    expect(times(s)).toEqual([[1, 1.01], [1.01, 1.04], [1.04, 1.05]]);
+  });
+
+  it('keeps the first and the last word in order where there is no room', () => {
+    const first = short();
+    setWordTiming(first, { segment: 0, word: 0 }, 0.01, 0.07);
+    expect(times(first)).toEqual(times(short()));
+    // Nothing comes after the last word, so it can still grow.
+    const last = short();
+    setWordTiming(last, { segment: 0, word: 3 }, 0.01, 0.07);
+    expect(times(last)).toEqual([[0, 0.02], [0.02, 0.04], [0.04, 0.06], [0.06, 0.1]]);
+  });
+
+  it('keeps short words in order across a segment break', () => {
+    const s = [seg(w('a', 1, 1.02)), seg(w('i', 1.02, 1.04)), seg(w('a', 1.04, 1.06), w('i', 1.06, 1.08))];
+    setWordTiming(s, { segment: 1, word: 0 }, 1.04, 1.08);
+    expect(times(s)).toEqual([[1, 1.02], [1.02, 1.04], [1.04, 1.06], [1.06, 1.08]]);
+    expect(s.map((x) => [x.start, x.end])).toEqual([[1, 1.02], [1.02, 1.04], [1.04, 1.08]]);
+  });
+
+  it('changes nothing when the neighbours leave no room at all', () => {
+    // Whisper's timings can step back; there is no order to keep here.
+    const s = [seg(w('a', 1.05, 1.1), w('i', 1.05, 1.05), w('a', 1.04, 1.05))];
+    const before = times(s);
+    setWordTiming(s, { segment: 0, word: 1 }, 1.06, 1.2);
+    expect(times(s)).toEqual(before);
+  });
+
+  it('never makes a reversed or empty word, wherever a word is moved', () => {
+    const lengths = [0.001, 0.02, 0.04, 0.3];
+    for (const a of lengths) for (const b of lengths) for (const c of lengths) for (const gap of [0, 0.0304]) {
+      const make = () => {
+        const at = [1, 1 + a + gap, 1 + a + b + 2 * gap];
+        return [seg(w('a', at[0]!, at[0]! + a)), seg(w('b', at[1]!, at[1]! + b), w('c', at[2]!, at[2]! + c), w('d', at[2]! + c, at[2]! + c + 0.02))];
+      };
+      const refs = [{ segment: 0, word: 0 }, { segment: 1, word: 0 }, { segment: 1, word: 1 }, { segment: 1, word: 2 }];
+      for (const at of refs) for (const start of [0, 1.01, 1.05, 1.3, 9]) for (const end of [0, 1.01, 1.05, 1.3, 9]) {
+        const s = make();
+        setWordTiming(s, at, start, end);
+        const flat = times(s).flat();
+        for (let i = 1; i < flat.length; i++) {
+          // Inside a word the end comes after the start; between words touching is fine.
+          if (i % 2 === 1) expect(flat[i]!).toBeGreaterThan(flat[i - 1]!);
+          else expect(flat[i]! - flat[i - 1]!).toBeGreaterThan(-1e-9);
+        }
+        for (const x of s) expect([x.start, x.end]).toEqual([x.words[0]!.start, x.words.at(-1)!.end]);
+      }
+    }
+  });
 });

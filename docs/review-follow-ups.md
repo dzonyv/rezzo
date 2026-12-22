@@ -20,6 +20,9 @@ the same. Verify the new text, Enter and Escape in both cases.
 
 ### 7. Retiming short words can reverse their order
 
+**Addressed:** a neighbour already under the minimum keeps its length, and a
+move with no room for it stops at the neighbours.
+
 Split an 80 ms word into “a i a i”, then move the second start to 40 ms.
 The third word now spans 80–80 ms while the fourth starts at 60 ms.
 Reject impossible moves or adjust the surrounding words without reversing
