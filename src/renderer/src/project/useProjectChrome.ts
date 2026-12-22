@@ -47,24 +47,28 @@ export function useProjectChrome(): void {
     return () => window.removeEventListener('keydown', onKey);
   }, []);
 
-  useEffect(() => {
-    const copies = startRecoveryCopies({
-      unsaved() {
-        const state = projectStore.getState();
-        return state.project && isDirty(state) ? { project: state.project, filePath: state.filePath } : null;
-      },
-      write: (project, filePath) => window.rezzo.invoke('project:autosave', project, filePath),
-      discard: (projectId, filePath) => window.rezzo.invoke('project:discard-recovery', projectId, filePath),
-      onFailing: (detail) => notify('error', i18n.t('errors.recovery', { detail })),
-    });
-    const unsubscribe = projectStore.subscribe((state, before) => {
-      const { project, filePath } = before;
-      if (project && state.opened === before.opened && state.saved !== before.saved) copies.saved({ project, filePath });
-      else if (isDirty(before) && !isDirty(state)) copies.check();
-    });
-    return () => {
-      unsubscribe();
-      copies.stop();
-    };
-  }, []);
+  useEffect(keepRecoveryCopies, []);
+}
+
+/** Writes recovery copies of the open project's unsaved work until the function it returns is called. */
+export function keepRecoveryCopies(): () => void {
+  const copies = startRecoveryCopies({
+    unsaved() {
+      const state = projectStore.getState();
+      return state.project && isDirty(state) ? { project: state.project, filePath: state.filePath } : null;
+    },
+    write: (project, filePath) => window.rezzo.invoke('project:autosave', project, filePath),
+    discard: (projectId, filePath) => window.rezzo.invoke('project:discard-recovery', projectId, filePath),
+    onFailing: (detail) => notify('error', i18n.t('errors.recovery', { detail })),
+  });
+  const unsubscribe = projectStore.subscribe((state, before) => {
+    const { project, filePath } = before;
+    // Every finished save has removed the copy, also of work done while it ran.
+    if (project && state.saves !== before.saves) copies.saved({ project, filePath });
+    else if (isDirty(before) && !isDirty(state)) copies.check();
+  });
+  return () => {
+    unsubscribe();
+    copies.stop();
+  };
 }

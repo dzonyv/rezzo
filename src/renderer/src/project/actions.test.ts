@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { newProject, type Project } from '../../../shared/project.ts';
 
 vi.mock('../export/state.ts', () => ({ isExporting: () => false, cancelExport: async () => {} }));
@@ -6,8 +6,9 @@ vi.mock('./transcription.ts', () => ({ cancelTranscription: () => {} }));
 
 const { closeProject, closeWindow, openProject, save, settleUnsaved } = await import('./actions.ts');
 const { promptStore } = await import('../ui/prompts.ts');
-const { startRecoveryCopies } = await import('./recovery.ts');
+const { AUTOSAVE_MS, startRecoveryCopies } = await import('./recovery.ts');
 const { isDirty, projectStore } = await import('./store.ts');
+const { keepRecoveryCopies } = await import('./useProjectChrome.ts');
 
 /** The page's side of the bridge to the main process, with a disk of project files behind it. */
 const disk = new Map<string, Project>();
@@ -61,6 +62,96 @@ beforeEach(() => {
     }
     if (channel === 'project:open') return { ok: true, path: args[0], project: disk.get(args[0] as string) };
     return undefined;
+  });
+});
+
+describe('recovery copies around a save', () => {
+  /** The names in the copies there are, by path. Like the main process, a save that worked removes the copy at the path it had before. */
+  const copies = new Map<string, string>();
+  let stop = () => {};
+  /** Starts a save that stays running; returns what ends it. */
+  function holdSave(saveAs = false) {
+    let end = (_result: { ok: boolean; path?: string }) => {};
+    const answer = invoke.getMockImplementation()!;
+    invoke.mockImplementation((channel: string, ...args: unknown[]) => {
+      if (channel !== 'project:save') return answer(channel, ...args);
+      return new Promise((resolve) => {
+        end = (result) => {
+          if (result.ok) copies.delete(args[1] as string);
+          resolve(result);
+        };
+      });
+    });
+    const saving = save(saveAs);
+    return async (result: { ok: boolean; path?: string }) => {
+      end(result);
+      await saving;
+    };
+  }
+  const round = () => vi.advanceTimersByTimeAsync(AUTOSAVE_MS);
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    copies.clear();
+    const answer = invoke.getMockImplementation()!;
+    invoke.mockImplementation(async (channel: string, ...args: unknown[]) => {
+      if (channel === 'project:autosave') copies.set(args[1] as string, (args[0] as Project).name);
+      else if (channel === 'project:discard-recovery') copies.delete(args[1] as string);
+      else return answer(channel, ...args) as unknown;
+    });
+    stop = keepRecoveryCopies();
+  });
+  afterEach(() => {
+    stop();
+    vi.useRealTimers();
+  });
+
+  it('writes one again for work done while the version already in the file was saved again', async () => {
+    state().load(newProject('a'), A);
+    const finish = holdSave();
+    await round();
+    rename('a2');
+    await round();
+    expect([...copies]).toEqual([[A, 'a2']]);
+    await finish({ ok: true, path: A });
+    await round();
+    expect([...copies]).toEqual([[A, 'a2']]);
+  });
+
+  it('moves it to the new file when that save was a Save As', async () => {
+    state().load(newProject('a'), A);
+    const finish = holdSave(true);
+    await round();
+    rename('a2');
+    await round();
+    await finish({ ok: true, path: B });
+    await round();
+    expect([...copies]).toEqual([[B, 'a2']]);
+  });
+
+  it('leaves it alone when the save failed', async () => {
+    state().load(newProject('a'), A);
+    const finish = holdSave();
+    await round();
+    rename('a2');
+    await round();
+    await finish({ ok: false });
+    await round();
+    expect([...copies]).toEqual([[A, 'a2']]);
+    expect(invoke.mock.calls.filter(([channel]) => channel === 'project:autosave')).toHaveLength(1);
+  });
+
+  it("doesn't touch the copy of a project opened during the save", async () => {
+    state().load(newProject('a'), A);
+    const finish = holdSave();
+    await round();
+    state().load(newProject('b'), B);
+    rename('b2');
+    await round();
+    await finish({ ok: true, path: A });
+    await round();
+    expect([...copies]).toEqual([[B, 'b2']]);
+    expect(invoke.mock.calls.filter(([channel]) => channel === 'project:autosave')).toHaveLength(1);
   });
 });
 

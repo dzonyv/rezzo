@@ -22,6 +22,8 @@ export interface ProjectState {
   unsaved: boolean;
   /** Goes up each time a project is opened or closed, so work that was started for one can tell it has been replaced. */
   opened: number;
+  /** Goes up each time a save finishes. `saved` can't tell: saving the version already in the file leaves it as it was. */
+  saves: number;
   undoLabel: EditLabel | undefined;
   redoLabel: EditLabel | undefined;
 }
@@ -61,6 +63,7 @@ export function createProjectStore() {
       saved: null,
       unsaved: false,
       opened: 0,
+      saves: 0,
       undoLabel: undefined,
       redoLabel: undefined,
 
@@ -101,7 +104,7 @@ export function createProjectStore() {
       },
       markSaved(project, filePath) {
         history?.markSaved(project);
-        sync({ saved: project, filePath });
+        sync({ saved: project, filePath, saves: get().saves + 1 });
       },
     };
   });
