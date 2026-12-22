@@ -29,6 +29,7 @@ server.registerTool(
     const client = server.server.getClientVersion();
     await record({
       picture,
+      run: process.env.REZZO_MCP_RUN,
       time: new Date().toISOString(),
       client: client ? `${client.name} ${client.version}` : 'unknown',
       size,

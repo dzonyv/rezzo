@@ -9,11 +9,13 @@
  * without tools for running commands, and every tool it used is printed.
  */
 import { spawn } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
+import { existsSync } from 'node:fs';
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
-import { mcpDir, readAnswers, score } from './answers.ts';
+import { mcpDir, problems, readAnswers, score } from './answers.ts';
 import { prompt } from './prompt.ts';
 
 const { values, positionals } = parseArgs({
@@ -30,7 +32,8 @@ if (client !== 'claude' && client !== 'codex') throw new Error('usage: node mcp/
 if (!['small', 'large', 'both'].includes(values.size)) throw new Error('--size is small, large or both');
 
 const serverPath = path.join(import.meta.dirname, 'server.ts');
-const serverEnv = { REZZO_MCP: mcpDir, REZZO_MCP_WITHHOLD: values.withhold ? '1' : '0' };
+const runId = randomUUID();
+const serverEnv = { REZZO_MCP: mcpDir, REZZO_MCP_RUN: runId, REZZO_MCP_WITHHOLD: values.withhold ? '1' : '0' };
 
 function claudeCommand(): string[] {
   const config = { mcpServers: { pictures: { command: process.execPath, args: [serverPath], env: serverEnv } } };
@@ -47,12 +50,27 @@ function claudeCommand(): string[] {
   ];
 }
 
+/**
+ * How to start the `codex` that's on PATH. On Windows, npm installs it as
+ * codex.cmd, which can't be started without a shell, so the script behind it is
+ * run directly. It sits next to the .cmd, wherever npm's prefix is.
+ */
+function findCodex(): string[] {
+  if (process.platform !== 'win32') return ['codex'];
+  for (const dir of (process.env.PATH ?? '').split(path.delimiter).filter(Boolean)) {
+    const program = path.join(dir, 'codex.exe');
+    if (existsSync(program)) return [program];
+    const script = path.join(dir, 'node_modules', '@openai', 'codex', 'bin', 'codex.js');
+    if (existsSync(path.join(dir, 'codex.cmd')) && existsSync(script)) return [process.execPath, script];
+  }
+  throw new Error('codex is not on PATH');
+}
+
 function codexCommand(): string[] {
   // Values are TOML; JSON strings and arrays of strings are valid TOML too.
   const set = (key: string, value: unknown) => ['-c', `mcp_servers.pictures.${key}=${JSON.stringify(value)}`];
   return [
-    process.execPath, // npm's codex.cmd can't be started without a shell, so its script is run directly
-    path.join(process.env.APPDATA ?? '', 'npm', 'node_modules', '@openai', 'codex', 'bin', 'codex.js'),
+    ...findCodex(),
     'exec',
     ...['--json', '--ephemeral', '--skip-git-repo-check', '--ignore-user-config'],
     ...['--sandbox', 'read-only', '--disable', 'shell_tool', '--disable', 'unified_exec'],
@@ -65,7 +83,7 @@ function codexCommand(): string[] {
   ];
 }
 
-function run([command, ...args]: string[], cwd: string, input: string): Promise<string> {
+function run([command, ...args]: string[], cwd: string, input: string): Promise<{ output: string; ended: string | null }> {
   // When this runs inside a Claude Code session, the inner one shouldn't pick up its settings.
   const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => !/^(CLAUDE|ANTHROPIC)/.test(key)));
   return new Promise((resolve, reject) => {
@@ -73,10 +91,8 @@ function run([command, ...args]: string[], cwd: string, input: string): Promise<
     let output = '';
     child.stdout.setEncoding('utf8').on('data', (text: string) => (output += text));
     child.on('error', reject);
-    child.on('close', (code) => {
-      if (code !== 0) console.error(`${client} ended with code ${code}`);
-      resolve(output);
-    });
+    // `ended` says how a run failed, null when it didn't.
+    child.on('close', (code, signal) => resolve({ output, ended: code === 0 ? null : signal ? `signal ${signal}` : `code ${code}` }));
     child.stdin.end(input);
   });
 }
@@ -122,9 +138,10 @@ function report(events: Event[]): string {
 
 const calls = Number(values.calls);
 const sizes = Array.from({ length: calls }, (_, i) => (values.size === 'both' ? (i % 2 ? 'large' : 'small') : values.size));
+const command = client === 'claude' ? claudeCommand() : codexCommand();
 const emptyDir = await mkdtemp(path.join(tmpdir(), 'pictures-'));
 const started = Date.now();
-const output = await run(client === 'claude' ? claudeCommand() : codexCommand(), emptyDir, prompt(sizes));
+const { output, ended } = await run(command, emptyDir, prompt(sizes));
 await rm(emptyDir, { recursive: true, force: true });
 
 // Raw events are kept next to the answers, for when a result needs explaining.
@@ -136,6 +153,18 @@ await writeFile(path.join(runsDir, `${name}.jsonl`), output);
 const events = output.split('\n').filter((line) => line.startsWith('{')).map((line) => JSON.parse(line) as Event);
 const reply = report(events);
 console.log(`${((Date.now() - started) / 1000).toFixed(0)} s`);
-const rows = score(reply, await readAnswers());
-console.table(rows);
-if (rows.length !== calls) console.log(`expected ${calls} answers, got ${rows.length}. The reply was:\n${reply}`);
+
+if (ended) {
+  console.error(`${client} ended with ${ended}, so this run isn't scored. Its output is in ${path.join(runsDir, name)}.jsonl`);
+  if (reply) console.error(reply);
+  process.exitCode = 1;
+} else {
+  const issued = new Map([...(await readAnswers())].filter(([, answer]) => answer.run === runId));
+  const rows = score(reply, issued);
+  console.table(rows);
+  const found = problems(rows, issued, calls);
+  if (found.length) {
+    console.error(`This run doesn't count: ${found.join('; ')}. The reply was:\n${reply}`);
+    process.exitCode = 1;
+  }
+}

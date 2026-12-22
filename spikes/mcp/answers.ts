@@ -1,17 +1,22 @@
 /** What each picture showed, and how an assistant's reply compares with it. */
 import { appendFile, mkdir, readFile } from 'node:fs/promises';
+import { homedir } from 'node:os';
 import path from 'node:path';
 import type { Content, Size } from './picture.ts';
 
 /**
  * Outside the repo, so an assistant that reads files doesn't come across the
- * answers. Never mention this folder in a prompt.
+ * answers. Never mention this folder in a prompt. Always absolute, because the
+ * server runs in another folder than the script that reads the answers.
  */
-export const mcpDir = process.env.REZZO_MCP ?? 'D:\\RezzoMedia\\mcp';
+const defaultDir = process.platform === 'win32' ? 'D:\\RezzoMedia\\mcp' : path.join(homedir(), 'RezzoMedia', 'mcp');
+export const mcpDir = path.resolve(process.env.REZZO_MCP ?? defaultDir);
 const answersFile = path.join(mcpDir, 'answers.jsonl');
 
 export interface Answer extends Content {
   picture: string;
+  /** Set by run.ts, so it knows which pictures its own run got. */
+  run?: string;
   time: string;
   client: string;
   size: Size;
@@ -32,8 +37,11 @@ export async function readAnswers(): Promise<Map<string, Answer>> {
 export interface Row {
   picture: string;
   size: string;
-  /** 'not seen' is the assistant saying so itself; 'unknown id' wasn't returned by the server. */
-  verdict: 'right' | 'wrong' | 'not seen' | 'unknown id';
+  /**
+   * 'not seen' is the assistant saying so itself. 'unknown id' wasn't among the
+   * pictures being scored, and 'repeated' is another answer for the same one.
+   */
+  verdict: 'right' | 'wrong' | 'not seen' | 'unknown id' | 'repeated';
   number: boolean;
   colours: number;
   shapes: number;
@@ -42,6 +50,7 @@ export interface Row {
 /** Compares a reply (one JSON object per line, other lines are skipped) with the recorded pictures. */
 export function score(reply: string, answers: Map<string, Answer>): Row[] {
   const rows: Row[] = [];
+  const answered = new Set<string>();
   for (const line of reply.split('\n')) {
     const json = /\{.*\}/.exec(line)?.[0];
     if (!json) continue;
@@ -59,6 +68,11 @@ export function score(reply: string, answers: Map<string, Answer>): Row[] {
       row.verdict = 'unknown id';
       continue;
     }
+    if (answered.has(picture)) {
+      row.verdict = 'repeated';
+      continue;
+    }
+    answered.add(picture);
     if (said.seen === false) {
       row.verdict = 'not seen';
       continue;
@@ -73,4 +87,16 @@ export function score(reply: string, answers: Map<string, Answer>): Row[] {
     if (row.number && row.colours === 3 && row.shapes === 3 && shapes.length === 3) row.verdict = 'right';
   }
   return rows;
+}
+
+/** What makes a run's result incomplete. Empty when every picture asked for was sent and answered exactly once. */
+export function problems(rows: Row[], issued: Map<string, Answer>, calls: number): string[] {
+  const found: string[] = [];
+  const ids = (verdict: Row['verdict']) => rows.filter((row) => row.verdict === verdict).map((row) => row.picture);
+  const missing = [...issued.keys()].filter((picture) => !rows.some((row) => row.picture === picture));
+  if (issued.size !== calls) found.push(`asked for ${calls} pictures, the tool was called ${issued.size} times`);
+  if (missing.length) found.push(`no answer for ${missing.join(', ')}`);
+  if (ids('repeated').length) found.push(`more than one answer for ${ids('repeated').join(', ')}`);
+  if (ids('unknown id').length) found.push(`answers for pictures this run didn't get: ${ids('unknown id').join(', ')}`);
+  return found;
 }
