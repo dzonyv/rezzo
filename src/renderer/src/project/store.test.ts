@@ -36,6 +36,122 @@ describe('project store', () => {
     expect(store.getState().project!.name).toBe('c');
   });
 
+  describe('after a save', () => {
+    const A = 'C:\\a.rezzo';
+    const open = () => {
+      const store = createProjectStore();
+      store.getState().load(newProject('a'), A);
+      const rename = (name: string) => store.getState().edit('history.rename', (d) => void (d.name = name));
+      const dirty = () => isDirty(store.getState());
+      return { store, rename, dirty, ...store.getState() };
+    };
+
+    it('undo and redo to the saved state leave nothing unsaved', () => {
+      const { store, rename, dirty, undo, redo, markSaved } = open();
+      rename('b');
+      undo();
+      expect(dirty()).toBe(false);
+      redo();
+      expect(dirty()).toBe(true);
+      markSaved(store.getState().project!, A);
+      rename('c');
+      rename('d');
+      undo();
+      expect(dirty()).toBe(true);
+      undo();
+      expect(dirty()).toBe(false);
+      undo();
+      expect(dirty()).toBe(true);
+      redo();
+      expect(dirty()).toBe(false);
+    });
+
+    it("a new edit after undo can't be undone or redone to the saved state", () => {
+      const { store, rename, dirty, undo, redo, markSaved } = open();
+      rename('b');
+      markSaved(store.getState().project!, A);
+      undo();
+      rename('c');
+      expect(dirty()).toBe(true);
+      undo();
+      expect(dirty()).toBe(true);
+      redo();
+      expect(dirty()).toBe(true);
+    });
+
+    it('a gesture is unsaved from its first change, and undone in one step', () => {
+      const { store, rename, dirty, undo, redo, beginGesture, endGesture, markSaved } = open();
+      beginGesture('history.rename');
+      expect(dirty()).toBe(false);
+      rename('b');
+      expect(dirty()).toBe(true);
+      // Saved halfway through: neither end of the gesture is what's in the file.
+      markSaved(store.getState().project!, A);
+      expect(dirty()).toBe(false);
+      rename('c');
+      endGesture();
+      expect(dirty()).toBe(true);
+      undo();
+      expect(dirty()).toBe(true);
+      redo();
+      markSaved(store.getState().project!, A);
+      undo();
+      redo();
+      expect(dirty()).toBe(false);
+    });
+
+    it('a change that clears undo is unsaved, unless it changed nothing', () => {
+      const { rename, dirty, undo, replace } = open();
+      rename('b');
+      undo();
+      replace(() => {});
+      expect(dirty()).toBe(false);
+      replace((d) => void (d.name = 'c'));
+      expect(dirty()).toBe(true);
+      undo();
+      expect(dirty()).toBe(true);
+    });
+
+    it('stays unsaved once the saved state is further back than undo goes', () => {
+      const { rename, dirty, undo } = open();
+      for (let i = 0; i < 201; i++) rename(`${i}`);
+      for (let i = 0; i < 250; i++) undo();
+      expect(dirty()).toBe(true);
+    });
+
+    it('comes back to a save that finished after further edits', () => {
+      const { store, rename, dirty, undo, markSaved } = open();
+      rename('b');
+      const written = store.getState().project!;
+      rename('c');
+      markSaved(written, A);
+      expect(dirty()).toBe(true);
+      undo();
+      expect(dirty()).toBe(false);
+      undo();
+      expect(dirty()).toBe(true);
+    });
+
+    it('takes a save that finished after undo as the state to redo to', () => {
+      const { store, rename, dirty, undo, redo, markSaved } = open();
+      rename('b');
+      const written = store.getState().project!;
+      undo();
+      markSaved(written, A);
+      expect(dirty()).toBe(true);
+      redo();
+      expect(dirty()).toBe(false);
+    });
+
+    it('a project without a file stays unsaved through undo', () => {
+      const { store, rename, dirty, undo } = open();
+      store.getState().load(newProject('a'), null);
+      rename('b');
+      undo();
+      expect(dirty()).toBe(true);
+    });
+  });
+
   it('closes', () => {
     const store = createProjectStore();
     store.getState().load(newProject('a'), null);

@@ -17,17 +17,26 @@ export interface RecoveryCopies {
 }
 
 /**
- * Starts writing recovery copies; returns a function that stops it. A copy
- * that couldn't be written is tried again on the next round, without waiting
- * for another edit.
+ * Starts writing recovery copies; `stop` ends it. A copy that couldn't be
+ * written is tried again on the next round, without waiting for another
+ * edit. `check` starts a round right away: for when nothing is unsaved any
+ * more (undo went back to the saved project), so the copy goes before the
+ * window can be closed and isn't offered as lost work next time.
  */
-export function startRecoveryCopies({ unsaved, write, discard, onFailing }: RecoveryCopies, everyMs = AUTOSAVE_MS): () => void {
+export function startRecoveryCopies({ unsaved, write, discard, onFailing }: RecoveryCopies, everyMs = AUTOSAVE_MS): { stop(): void; check(): void } {
   let written: ReturnType<RecoveryCopies['unsaved']> = null;
   let writing = false;
   /** The project whose user has been told its copies fail. */
   let toldAbout: string | null = null;
-  const timer = setInterval(() => {
+  const check = () => {
     const now = unsaved();
+    if (!now && written && !writing) {
+      // Only a copy this run wrote: one left by a crash is still to be offered.
+      const copy = written;
+      written = null;
+      // Still there (held open by another program): the next round tries again.
+      discard(copy.project.id, copy.filePath).catch(() => (written ??= copy));
+    }
     if (!now || (now.project === written?.project && now.filePath === written.filePath) || writing) return;
     const { id } = now.project;
     writing = true;
@@ -35,15 +44,18 @@ export function startRecoveryCopies({ unsaved, write, discard, onFailing }: Reco
       .then(() => {
         written = now;
         if (toldAbout === id) toldAbout = null;
-        // Saved or closed while the copy was being written: the copy came after its clean-up, and would be offered as lost work.
+        // Saved, undone or closed while the copy was being written: the copy came after its clean-up, and would be offered as lost work.
         const current = unsaved();
-        if (current?.project.id !== id || current.filePath !== now.filePath) return discard(id, now.filePath);
+        if (current?.project.id === id && current.filePath === now.filePath) return;
+        written = null;
+        return discard(id, now.filePath);
       })
       .catch((e: unknown) => {
         if (toldAbout !== id) onFailing(e instanceof Error ? e.message : String(e));
         toldAbout = id;
       })
       .finally(() => (writing = false));
-  }, everyMs);
-  return () => clearInterval(timer);
+  };
+  const timer = setInterval(check, everyMs);
+  return { stop: () => clearInterval(timer), check };
 }

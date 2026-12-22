@@ -47,17 +47,22 @@ export function useProjectChrome(): void {
     return () => window.removeEventListener('keydown', onKey);
   }, []);
 
-  useEffect(
-    () =>
-      startRecoveryCopies({
-        unsaved() {
-          const state = projectStore.getState();
-          return state.project && isDirty(state) ? { project: state.project, filePath: state.filePath } : null;
-        },
-        write: (project, filePath) => window.rezzo.invoke('project:autosave', project, filePath),
-        discard: (projectId, filePath) => window.rezzo.invoke('project:discard-recovery', projectId, filePath),
-        onFailing: (detail) => notify('error', i18n.t('errors.recovery', { detail })),
-      }),
-    [],
-  );
+  useEffect(() => {
+    const copies = startRecoveryCopies({
+      unsaved() {
+        const state = projectStore.getState();
+        return state.project && isDirty(state) ? { project: state.project, filePath: state.filePath } : null;
+      },
+      write: (project, filePath) => window.rezzo.invoke('project:autosave', project, filePath),
+      discard: (projectId, filePath) => window.rezzo.invoke('project:discard-recovery', projectId, filePath),
+      onFailing: (detail) => notify('error', i18n.t('errors.recovery', { detail })),
+    });
+    const unsubscribe = projectStore.subscribe((state, before) => {
+      if (isDirty(before) && !isDirty(state)) copies.check();
+    });
+    return () => {
+      unsubscribe();
+      copies.stop();
+    };
+  }, []);
 }

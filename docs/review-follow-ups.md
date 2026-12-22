@@ -44,6 +44,9 @@ keep the successful operation's result.
 
 ### 9. Undo to the saved state leaves the unsaved indicator on
 
+**Addressed:** the history numbers every version and knows which one is in the
+file. A recovery copy goes as soon as nothing is unsaved.
+
 Rename a saved project and undo. The serialized document matches the saved
 one, but the unsaved dot remains. Track the saved revision in history and
 check undo, redo and a new edit after undo.

@@ -9,7 +9,7 @@ afterEach(() => vi.useRealTimers());
 function start(open: () => Project | null, write: RecoveryCopies['write']) {
   const discard = vi.fn(() => Promise.resolve());
   const onFailing = vi.fn();
-  const stop = startRecoveryCopies(
+  const { stop, check } = startRecoveryCopies(
     {
       unsaved() {
         const project = open();
@@ -21,7 +21,7 @@ function start(open: () => Project | null, write: RecoveryCopies['write']) {
     },
     1000,
   );
-  return { discard, onFailing, stop };
+  return { discard, onFailing, stop, check };
 }
 
 describe('recovery copies', () => {
@@ -31,7 +31,7 @@ describe('recovery copies', () => {
     let finish = () => {};
     const write = vi.fn(() => new Promise<void>((resolve) => (finish = resolve)));
     const discard = vi.fn(async () => {});
-    const stop = startRecoveryCopies({ unsaved: () => ({ project, filePath }), write, discard, onFailing: vi.fn() }, 1000);
+    const { stop } = startRecoveryCopies({ unsaved: () => ({ project, filePath }), write, discard, onFailing: vi.fn() }, 1000);
     await vi.advanceTimersByTimeAsync(1000);
     filePath = 'b.rezzo';
     finish();
@@ -76,6 +76,44 @@ describe('recovery copies', () => {
     project = newProject('b');
     await vi.advanceTimersByTimeAsync(2000);
     expect(onFailing).toHaveBeenCalledTimes(2);
+    stop();
+  });
+
+  it('removes its copy when undo leaves nothing unsaved, and writes one again after redo', async () => {
+    const project = newProject('a');
+    let open: Project | null = project;
+    const write = vi.fn(() => Promise.resolve());
+    const { stop, check, discard } = start(() => open, write);
+    await vi.advanceTimersByTimeAsync(1000);
+    open = null;
+    // Right away: the window may be closed before the next round.
+    check();
+    expect(discard).toHaveBeenCalledExactlyOnceWith(project.id, null);
+    await vi.advanceTimersByTimeAsync(3000);
+    expect(discard).toHaveBeenCalledTimes(1);
+    open = project;
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(write).toHaveBeenCalledTimes(2);
+    stop();
+  });
+
+  it("tries again when its copy couldn't be removed", async () => {
+    let open: Project | null = newProject('a');
+    const { stop, check, discard } = start(() => open, vi.fn(() => Promise.resolve()));
+    await vi.advanceTimersByTimeAsync(1000);
+    open = null;
+    discard.mockRejectedValueOnce(new Error('EBUSY'));
+    check();
+    await vi.advanceTimersByTimeAsync(3000);
+    expect(discard).toHaveBeenCalledTimes(2);
+    stop();
+  });
+
+  it("leaves a copy alone that it didn't write", async () => {
+    const { stop, check, discard } = start(() => null, vi.fn(() => Promise.resolve()));
+    check();
+    await vi.advanceTimersByTimeAsync(3000);
+    expect(discard).not.toHaveBeenCalled();
     stop();
   });
 

@@ -266,6 +266,31 @@ describe('projects', () => {
     app = undefined;
   });
 
+  it('has nothing unsaved after undoing back to the saved project, and closes without asking', async () => {
+    const { app: a, page } = await launch();
+    await newProjectFrom(a, page, video);
+    const file = path.join(dir, 'undone.rezzo');
+    await answerSaveDialog(a, file);
+    await page.getByRole('button', { name: 'Save', exact: true }).click();
+    const dirty = page.locator('.dirty');
+    await expect.poll(() => dirty.count()).toBe(0);
+
+    await nameField(page).fill('Draft');
+    await nameField(page).press('Enter');
+    await expect.poll(() => dirty.count()).toBe(1);
+    await page.getByRole('button', { name: 'Undo', exact: true }).click();
+    await expect.poll(() => dirty.count()).toBe(0);
+    await page.getByRole('button', { name: 'Redo', exact: true }).click();
+    await expect.poll(() => dirty.count()).toBe(1);
+    await page.getByRole('button', { name: 'Undo', exact: true }).click();
+    await expect.poll(() => page.title()).toBe('test-episode — Rezzo');
+
+    const closed = a.waitForEvent('close');
+    await a.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.close());
+    await closed;
+    app = undefined;
+  });
+
   /** Leaves a crash copy of a project called "Lost work" behind. */
   async function crashWithUnsavedWork(page: Page): Promise<void> {
     await page.evaluate(async (format) => {

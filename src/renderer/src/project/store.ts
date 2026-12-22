@@ -16,8 +16,10 @@ export interface ProjectState {
   project: Project | null;
   /** Where the project was last saved or opened from; null until first saved. */
   filePath: string | null;
-  /** The document as last saved; anything else means unsaved changes. */
+  /** The document as last saved. After undo the open one can be equal to it without being the same object; see `unsaved`. */
   saved: Project | null;
+  /** The open document isn't the one in the file, or has no file yet. */
+  unsaved: boolean;
   /** Goes up each time a project is opened or closed, so work that was started for one can tell it has been replaced. */
   opened: number;
   undoLabel: EditLabel | undefined;
@@ -43,10 +45,12 @@ export type ProjectStore = ReturnType<typeof createProjectStore>;
 export function createProjectStore() {
   let history: History<Project> | undefined;
 
-  return createStore<ProjectState & ProjectActions>()((set) => {
-    const sync = () =>
+  return createStore<ProjectState & ProjectActions>()((set, get) => {
+    const sync = (more: Partial<ProjectState> = {}) =>
       set({
+        ...more,
         project: history?.state ?? null,
+        unsaved: history !== undefined && !history.isSaved,
         undoLabel: history?.undoLabel as EditLabel | undefined,
         redoLabel: history?.redoLabel as EditLabel | undefined,
       });
@@ -55,19 +59,19 @@ export function createProjectStore() {
       project: null,
       filePath: null,
       saved: null,
+      unsaved: false,
       opened: 0,
       undoLabel: undefined,
       redoLabel: undefined,
 
       load(project, filePath) {
         history = new History(project);
-        set((s) => ({ filePath, saved: filePath ? project : null, opened: s.opened + 1 }));
-        sync();
+        if (filePath) history.markSaved(project);
+        sync({ filePath, saved: filePath ? project : null, opened: get().opened + 1 });
       },
       close() {
         history = undefined;
-        set((s) => ({ filePath: null, saved: null, opened: s.opened + 1 }));
-        sync();
+        sync({ filePath: null, saved: null, opened: get().opened + 1 });
       },
       edit(label, recipe) {
         history?.edit(label, recipe);
@@ -96,7 +100,8 @@ export function createProjectStore() {
         sync();
       },
       markSaved(project, filePath) {
-        set({ saved: project, filePath });
+        history?.markSaved(project);
+        sync({ saved: project, filePath });
       },
     };
   });
@@ -109,4 +114,4 @@ export function useProject<T>(select: (state: ProjectState & ProjectActions) => 
   return useStore(projectStore, select);
 }
 
-export const isDirty = (s: ProjectState): boolean => s.project !== null && s.project !== s.saved;
+export const isDirty = (s: ProjectState): boolean => s.unsaved;
