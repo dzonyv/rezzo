@@ -25,6 +25,7 @@ async function filters() {
   return [{ name: translate(uiLanguage, 'files.project'), extensions: [PROJECT_EXTENSION] }];
 }
 
+/** One key per file, however its path is spelled. The page compares the full paths it gets from here the same way (recovery.ts). */
 const fileKey = (file: string) => path.resolve(file).toLowerCase();
 
 /**
@@ -111,7 +112,7 @@ export async function openProject(file: string): Promise<OpenResult> {
     const project = parseProject(text);
     rememberFiles(project);
     await remember(file, project.name);
-    return { ok: true, path: file, project };
+    return { ok: true, path: path.resolve(file), project };
   } catch (e) {
     if (e instanceof ProjectFormatError) return { ok: false, path: file, error: e.code };
     throw e;
@@ -137,7 +138,7 @@ export async function saveProject(project: unknown, file: string, previous: stri
     // The project is in its file all the same, and the page has to know that. It asks for the copy to go until it does (recovery.ts).
     log('warn', 'recovery', `couldn't remove the copy of a saved project: ${errorText(e)}`);
   }
-  return { ok: true, path: file };
+  return { ok: true, path: path.resolve(file) };
 }
 
 const recentSchema = z.array(z.object({ path: z.string(), name: z.string(), openedAt: z.string() }));
@@ -227,7 +228,8 @@ export async function recoveredProjects(): Promise<RecoveredProject[]> {
       // Through the upgrades: a copy from before an update is still someone's work.
       const project = parseProject(JSON.stringify(copy.project));
       rememberFiles(project);
-      const filePath = checkedPath(copy);
+      const checked = checkedPath(copy);
+      const filePath = checked && path.resolve(checked);
       if (filePath) grant(filePath);
       // A restored legacy copy may since have been autosaved under its new name.
       const key = recoveryFile(project.id, filePath);

@@ -93,6 +93,20 @@ describe('project files', () => {
     expect(await files.openProject(target)).toMatchObject({ ok: true, project: { id: project.id } });
   });
 
+  it('hands the page full paths, which it compares by', async () => {
+    const full = path.join(dir, 'a.rezzo');
+    picked = `${dir}/sub/../a.rezzo`;
+    const target = (await files.chooseWhereToSave(win, 'a'))!;
+    const project = newProject('a');
+    expect(await files.saveProject(project, target)).toEqual({ ok: true, path: full });
+    expect(await files.openProject(target)).toMatchObject({ ok: true, path: full });
+    await files.autosave(project, target);
+    expect(await files.recoveredProjects()).toMatchObject([{ filePath: full }]);
+    // Another spelling is the same copy.
+    await files.discardRecovery(project.id, full.toUpperCase());
+    expect(await files.recoveredProjects()).toEqual([]);
+  });
+
   it('opens a recent project after a restart', async () => {
     picked = path.join(dir, 'a.rezzo');
     await files.saveProject(newProject('a'), (await files.chooseWhereToSave(win, 'a'))!);

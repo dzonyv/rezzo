@@ -196,6 +196,53 @@ describe('recovery copies', () => {
     stop();
   });
 
+  it('takes a path spelled with other capitals for the same file, as the main process does', async () => {
+    const first = newProject('a');
+    let open: { project: Project; filePath: string } | null = { project: first, filePath: 'C:\\Work\\a.rezzo' };
+    let finish = () => {};
+    const write = vi.fn(() => new Promise<void>((resolve) => (finish = resolve)));
+    const discard = vi.fn((_id: string, _file: string | null) => Promise.resolve());
+    const { stop, check } = startRecoveryCopies({ unsaved: () => open, write, discard, onFailing: vi.fn() }, 1000);
+    await vi.advanceTimersByTimeAsync(1000);
+    finish();
+    await vi.advanceTimersByTimeAsync(0);
+    open = null;
+    discard.mockRejectedValueOnce(new Error('EBUSY'));
+    check();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(discard).toHaveBeenCalledTimes(1);
+    // Opened again under the other spelling and changed: the copy that's still there is the one to write over.
+    open = { project: { ...first, name: 'b' }, filePath: 'C:\\work\\a.rezzo' };
+    await vi.advanceTimersByTimeAsync(1000);
+    // The spelling changes once more while the copy is being written.
+    open = { ...open, filePath: 'C:\\WORK\\a.rezzo' };
+    finish();
+    await vi.advanceTimersByTimeAsync(3000);
+    expect(write).toHaveBeenCalledTimes(2);
+    expect(discard).toHaveBeenCalledTimes(1);
+    stop();
+  });
+
+  it("removes the older copy right away when undo came during a write that then failed", async () => {
+    const project = newProject('a');
+    let open: Project | null = project;
+    let fail = (_e: Error) => {};
+    const write = vi.fn(() => Promise.resolve());
+    const { stop, check, discard } = start(() => open, write);
+    await vi.advanceTimersByTimeAsync(1000);
+    open = { ...project, name: 'b' };
+    write.mockImplementationOnce(() => new Promise<void>((_resolve, reject) => (fail = reject)));
+    await vi.advanceTimersByTimeAsync(1000);
+    open = null;
+    check();
+    expect(discard).not.toHaveBeenCalled();
+    fail(new Error('EBUSY'));
+    // No round in between: the window may be closed before the next one.
+    await vi.advanceTimersByTimeAsync(0);
+    expect(discard).toHaveBeenCalledExactlyOnceWith(project.id, null);
+    stop();
+  });
+
   it("leaves a copy alone that it didn't write", async () => {
     const { stop, check, discard } = start(() => null, vi.fn(() => Promise.resolve()));
     check();

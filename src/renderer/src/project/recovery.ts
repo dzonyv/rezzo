@@ -11,8 +11,12 @@ interface Copy {
   filePath: string | null;
 }
 
-/** The main process keeps one copy per project and path. */
-const slot = (copy: Copy): string => JSON.stringify([copy.project.id, copy.filePath]);
+/**
+ * The main process keeps one copy per project and file. Windows doesn't
+ * tell capitals apart, so two spellings of a path are one file, as in
+ * `fileKey` there; the paths it hands the page are already full ones.
+ */
+const slot = (copy: Copy): string => JSON.stringify([copy.project.id, copy.filePath?.toLowerCase() ?? null]);
 
 export interface RecoveryCopies {
   /** The project to copy and where it was last saved, or null when there is nothing unsaved. */
@@ -59,7 +63,7 @@ export function startRecoveryCopies({ unsaved, write, discard, onFailing }: Reco
     }
     // Unsaved work for the same file again: its copy is to be written over, not removed. Until that has worked, the old one stays on the list.
     for (const copy of [...unwanted.values()]) if (!now || slot(copy) !== slot(now)) remove(copy);
-    if (!now || (now.project === written?.project && now.filePath === written.filePath) || writing) return;
+    if (!now || (written && now.project === written.project && slot(now) === slot(written)) || writing) return;
     const { id } = now.project;
     writing = true;
     write(now.project, now.filePath)
@@ -69,15 +73,17 @@ export function startRecoveryCopies({ unsaved, write, discard, onFailing }: Reco
         if (toldAbout === id) toldAbout = null;
         // Saved, undone or closed while the copy was being written: the copy came after its clean-up, and would be offered as lost work.
         const current = unsaved();
-        if (current?.project.id === id && current.filePath === now.filePath) return;
+        if (current && slot(current) === slot(now)) return;
         written = null;
         remove(now);
       })
+      .finally(() => (writing = false))
       .catch((e: unknown) => {
         if (toldAbout !== id) onFailing(e instanceof Error ? e.message : String(e));
         toldAbout = id;
-      })
-      .finally(() => (writing = false));
+        // Undone while this was being written: the copy before it is still there, and the window may be closed before the next round.
+        if (!unsaved()) check();
+      });
   };
   const saved = (copy: Copy) => {
     unwanted.set(slot(copy), copy);
