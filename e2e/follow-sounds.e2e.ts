@@ -126,7 +126,10 @@ describe('sounds with an entrance or exit', () => {
     await imageBar().click();
     await answerOpenDialog(app!, tickFile);
     await exitSound().selectOption({ label: 'Your own file…' });
-    await expect.poll(async () => (await saved()).sounds[0]?.sound).toMatchObject({ assetId: expect.any(String) });
+    // The file is read in the background. Saved before it's in the project, the project would have a new
+    // unsaved change right after, and saved() would wait for the unsaved mark to go until it timed out.
+    await expect.poll(() => exitSound().inputValue()).toMatch(/^asset:/);
+    expect((await saved()).sounds[0]?.sound).toMatchObject({ assetId: expect.any(String) });
 
     const out = path.join(dir, 'follow.mp4');
     await answerSaveDialog(app!, out);
