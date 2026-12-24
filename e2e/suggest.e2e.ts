@@ -23,7 +23,8 @@ import { install } from '../src/node/tools/download.ts';
 import type { SuggestStatus } from '../src/shared/api.ts';
 import type { Project } from '../src/shared/project.ts';
 import { SUGGESTIONS_VERSION, type CachedSuggestions } from '../src/shared/suggest.ts';
-import { answerOpenDialog, ffmpegExe, launchApp, removeDir, saveAndClose, stopApp } from './helpers.ts';
+import type { SuggestWorkerProgress, WorkerReply } from '../src/shared/worker-api.ts';
+import { answerOpenDialog, ffmpegExe, launchApp, removeDir, running, saveAndClose, stopApp } from './helpers.ts';
 
 const run = promisify(execFile);
 
@@ -55,15 +56,31 @@ const cards = () => page.locator('.suggestion-list .suggestion');
 const titles = () => page.locator('.suggestion-list .suggestion .title').allTextContents();
 const cacheFile = () => path.join(dir, 'local', 'cache', project.source!.fingerprint, `suggestions.v${SUGGESTIONS_VERSION}.json`);
 
-/** llama-server processes running this test's model. */
-async function serversRunning(): Promise<number> {
-  const { stdout } = await run('powershell.exe', [
-    '-NoProfile',
-    '-Command',
-    "Get-CimInstance Win32_Process -Filter \"Name='llama-server.exe'\" | ForEach-Object { $_.CommandLine }",
-  ]);
-  return stdout.split('\n').filter((line) => line.includes(modelFile)).length;
+type Main = typeof globalThis & { llamaPids: number[] };
+
+/**
+ * Notes the process id of every llama-server the app starts: the media
+ * worker tells main as soon as it has one. Asking Windows for the process
+ * list instead (Get-CimInstance in PowerShell) can stall: on CI it once gave
+ * no answer in ten seconds. Call this before anything starts the worker.
+ */
+async function watchServers(electronApp: ElectronApplication): Promise<void> {
+  await electronApp.evaluate(({ utilityProcess }) => {
+    const pids: number[] = ((globalThis as Main).llamaPids = []);
+    const fork = utilityProcess.fork.bind(utilityProcess);
+    utilityProcess.fork = (...args) => {
+      const worker = fork(...args);
+      worker.on('message', (reply: WorkerReply) => {
+        const progress = reply.type === 'progress' ? (reply.progress as Partial<SuggestWorkerProgress> | undefined) : undefined;
+        if (progress?.phase === 'server') pids.push(progress.pid!);
+      });
+      return worker;
+    };
+  });
 }
+
+/** The process ids of the llama-servers started so far, stopped ones too. */
+const serversStarted = (): Promise<number[]> => app!.evaluate(() => (globalThis as Main).llamaPids);
 
 async function saved(): Promise<Project> {
   await page.keyboard.press('Control+S');
@@ -112,6 +129,7 @@ beforeAll(async () => {
   ]);
 
   ({ app, page } = await launchApp(dir, '', { REZZO_SUGGEST_MODEL: modelFile }));
+  await watchServers(app);
   await answerOpenDialog(app, video);
   await page.getByRole('button', { name: 'New project' }).click();
   file = path.join(dir, 'twenty-minutes.rezzo');
@@ -156,14 +174,18 @@ describe('suggested clips', () => {
     expect(cached).toMatchObject({ version: SUGGESTIONS_VERSION, suggestions: [] });
     expect(cached.key).toMatch(/^[0-9a-f]{64}$/);
     key = cached.key;
-    await expect.poll(serversRunning).toBe(0);
+    const servers = await serversStarted();
+    expect(servers).not.toEqual([]);
+    // Without a real id, `running` would say it's stopped.
+    expect(servers.every((pid) => Number.isInteger(pid) && pid > 0)).toBe(true);
+    await expect.poll(() => servers.filter(running)).toEqual([]);
     // Without a GPU it was the CPU build, downloaded just now; with one, the build that ships with the app.
     expect(existsSync(path.join(dir, 'local', 'tools', 'llama-cpu', '.installed'))).toBe(device === 'cpu');
 
     // Opened again, the episode shows what the cache has, without the model.
     await reopen();
     await page.getByText('Nothing in this episode stood out as a clip.').waitFor();
-    expect(await serversRunning()).toBe(0);
+    expect(await serversStarted()).toEqual(servers);
   });
 
   it('shows the cached suggestions as cards and marks, and a card selects its words', async () => {
