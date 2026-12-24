@@ -172,7 +172,8 @@ export const restoreProject = command(async (project: Project, filePath: string 
 /** Saves; `saveAs` (or a project never saved) asks where. Returns true when saved. */
 export const save = command((saveAs: boolean): Promise<boolean> => {
   // One save at a time: the second waits and then saves the project as it is by then.
-  const mine = saving.then(() => saveNow(saveAs));
+  const { opened } = projectStore.getState();
+  const mine = saving.then(() => saveNow(saveAs, opened));
   saving = mine.catch(() => undefined);
   return mine;
 }, false);
@@ -188,7 +189,10 @@ async function savesDone(): Promise<void> {
   } while (last !== saving);
 }
 
-async function saveNow(saveAs: boolean): Promise<boolean> {
+/** `asked` is the project (its `opened`) the save was asked for. */
+async function saveNow(saveAs: boolean, asked: number): Promise<boolean> {
+  // Another project was opened while this waited its turn. Nobody asked to save that one.
+  if (projectStore.getState().opened !== asked) return false;
   commitActiveField();
   const { project, filePath, opened } = projectStore.getState();
   if (!project) return false;
