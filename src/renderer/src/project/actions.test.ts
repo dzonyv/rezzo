@@ -446,6 +446,55 @@ describe('opening the project that is already open', () => {
     expect(isDirty(state())).toBe(true);
   });
 
+  it.each(['open', 'close'])('gives way to a newer command that was done while the file was being read (%s)', async (newer) => {
+    disk.set(A, newProject('a'));
+    disk.set(B, newProject('b'));
+    state().load(disk.get(A)!, A);
+    rename('a2');
+    const arrive = holdFirstRead();
+    const opening = openProject(A);
+    await settle();
+    answerUnsaved('discard');
+    await (newer === 'open' ? openProject(B) : closeProject());
+    arrive();
+    await opening;
+    expect(state().filePath).toBe(newer === 'open' ? B : null);
+  });
+
+  it("doesn't take the place of a newer command's question", async () => {
+    disk.set(A, newProject('a'));
+    disk.set(B, newProject('b'));
+    state().load(disk.get(A)!, A);
+    rename('a2');
+    const arrive = holdFirstRead();
+    const opening = openProject(A);
+    await settle();
+    const newer = openProject(B);
+    await settle();
+    const question = promptStore.getState().unsaved!;
+    arrive();
+    await opening;
+    expect(promptStore.getState().unsaved).toBe(question);
+    question.answer('discard');
+    await newer;
+    expect(state().filePath).toBe(B);
+  });
+
+  it('cancels a question when another command asks its own', async () => {
+    disk.set(B, newProject('b'));
+    state().load(newProject('a'), A);
+    rename('a2');
+    const closing = closeProject();
+    await settle();
+    const opening = openProject(B);
+    await settle();
+    await closing;
+    expect(state().filePath).toBe(A);
+    promptStore.getState().unsaved!.answer('discard');
+    await opening;
+    expect(state().filePath).toBe(B);
+  });
+
   it("doesn't wait for a save of another file", async () => {
     disk.set(B, newProject('b'));
     state().load(newProject('a'), A);

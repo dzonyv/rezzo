@@ -34,8 +34,9 @@ export function usePrompts<T>(select: (s: PromptState) => T): T {
   return useStore(promptStore, select);
 }
 
-/** Asks whether to save changes to the project called `name`. */
+/** Asks whether to save changes to the project called `name`. A question still on screen counts as cancelled. */
 export function askUnsaved(name: string): Promise<UnsavedAnswer> {
+  promptStore.getState().unsaved?.answer('cancel');
   return new Promise((resolve) => {
     promptStore.setState({
       unsaved: {

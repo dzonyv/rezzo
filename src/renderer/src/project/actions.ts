@@ -104,11 +104,19 @@ export const settleUnsaved = command(async (leave: () => unknown): Promise<boole
   return true;
 }, false);
 
+/**
+ * Goes up with every command that opens or closes a project. Reading a file
+ * can take a while; if there's been a newer command by then, that one counts.
+ */
+let leaving = 0;
+
 /** Starts a project from a video: `file`, or one the user picks. */
 export const createProject = command(async (file: string | null = null): Promise<void> => {
   const chosen = file ?? (await api().invoke('episode:choose'));
   if (!chosen) return;
+  const mine = ++leaving;
   const result = await api().invoke('episode:import', chosen);
+  if (leaving !== mine) return;
   if (!result.ok) {
     notify('error', i18n.t(`errors.import.${result.error}`, { path: chosen }));
     return;
@@ -141,12 +149,14 @@ export const openProject = command(async (path: string | null = null): Promise<v
   const chosen = path ?? (await api().invoke('project:choose'));
   if (!chosen) return;
   // Read before asking about unsaved work, so a file that can't be opened costs nothing.
+  const mine = ++leaving;
   let steps = 0;
   const read = () => {
     steps = saveSteps;
     return api().invoke('project:open', chosen);
   };
   let result = await read();
+  if (leaving !== mine) return;
   if (!result.ok) {
     notify('error', i18n.t(`errors.open.${result.error}`, { path: result.path }));
     return;
@@ -170,6 +180,7 @@ export const openProject = command(async (path: string | null = null): Promise<v
 
 /** Continues with work rescued from a crash. It stays unsaved until saved. */
 export const restoreProject = command(async (project: Project, filePath: string | null): Promise<void> => {
+  leaving++;
   await settleUnsaved(() => {
     projectStore.getState().load(project, null);
     if (filePath) projectStore.setState({ filePath });
@@ -221,11 +232,13 @@ async function saveNow(saveAs: boolean, asked: number): Promise<boolean> {
 }
 
 export const closeProject = command(async (): Promise<void> => {
+  leaving++;
   await settleUnsaved(() => projectStore.getState().close());
 }, undefined);
 
 /** The window's close button: settle unsaved work, then let the window go. */
 export const closeWindow = command(async (): Promise<void> => {
+  leaving++;
   await settleUnsaved(async () => {
     // Stays paused once the window is on its way out.
     const resumeCopies = pauseCopies();
