@@ -8,6 +8,7 @@ import { newProject, type Project } from '../../../shared/project.ts';
 import { baseName } from '../format.ts';
 import { cancelExport, isExporting } from '../export/state.ts';
 import { askConfirm, askUnsaved, notify } from '../ui/prompts.ts';
+import { copiesDone, pauseCopies } from './recovery.ts';
 import { isDirty, projectStore } from './store.ts';
 import { cancelTranscription } from './transcription.ts';
 
@@ -36,9 +37,10 @@ function commitActiveField(): void {
 /**
  * Stops a running export if the user agrees, makes sure unsaved work is
  * saved or deliberately dropped, then stops anything still running for the
- * project. Returns false if the user cancelled.
+ * project and calls `leave`, which opens another one or closes this one.
+ * Returns false if the user cancelled.
  */
-export const settleUnsaved = command(async (): Promise<boolean> => {
+export const settleUnsaved = command(async (leave: () => unknown): Promise<boolean> => {
   commitActiveField();
   if (isExporting()) {
     const stop = await askConfirm({
@@ -52,20 +54,53 @@ export const settleUnsaved = command(async (): Promise<boolean> => {
   }
   const { opened } = projectStore.getState();
   while (true) {
-    const state = projectStore.getState();
+    let state = projectStore.getState();
+    if (state.opened === opened && !isDirty(state)) {
+      // Undo can lead back to what the file had before a save that's still being written, and then
+      // the file is about to change. With unsaved work there's a question to ask either way.
+      // An autosave may be running too, of work that has been undone since: its copy has to go before the window does.
+      let last: Promise<unknown>;
+      do {
+        await savesDone();
+        last = saving;
+        await copiesDone();
+        // Another save may have been started during that wait.
+      } while (last !== saving);
+      commitActiveField();
+      state = projectStore.getState();
+    }
     if (state.opened !== opened) return false;
     if (!state.project || !isDirty(state)) break;
     const answer = await askUnsaved(state.project.name);
     if (answer === 'cancel' || projectStore.getState().opened !== opened) return false;
     if (answer === 'discard') {
-      await api().invoke('project:discard-recovery', state.project.id, state.filePath);
-      if (projectStore.getState().opened !== opened) return false;
-      break;
+      // No new copies until the project is gone, or stays after all.
+      const resumeCopies = pauseCopies();
+      const last = saving;
+      try {
+        // A copy still being written would turn up after this one is removed.
+        await copiesDone();
+        await api().invoke('project:discard-recovery', state.project.id, state.filePath);
+        commitActiveField();
+        // Saved after all while this waited. A save that was running before the answer isn't waited for.
+        const savedAfterAll = saving !== last;
+        if (savedAfterAll) await savesDone();
+        const now = projectStore.getState();
+        if (now.opened !== opened) return false;
+        // The answer was about the work there was then. If there's more by now, it's asked again.
+        if (savedAfterAll || now.project !== state.project) continue;
+        cancelTranscription();
+        await leave();
+        return true;
+      } finally {
+        resumeCopies();
+      }
     }
     // A transcription or another edit may have landed while the snapshot was being saved.
     if (!(await save(false))) return false;
   }
   cancelTranscription();
+  await leave();
   return true;
 }, false);
 
@@ -78,8 +113,7 @@ export const createProject = command(async (file: string | null = null): Promise
     notify('error', i18n.t(`errors.import.${result.error}`, { path: chosen }));
     return;
   }
-  if (!(await settleUnsaved())) return;
-  projectStore.getState().load({ ...newProject(baseName(chosen)), source: result.source }, null);
+  await settleUnsaved(() => projectStore.getState().load({ ...newProject(baseName(chosen)), source: result.source }, null));
 }, undefined);
 
 /** Points the project at its source video after the file has moved. */
@@ -113,40 +147,52 @@ export const openProject = command(async (path: string | null = null): Promise<v
     return;
   }
   const before = projectStore.getState().saved;
-  if (!(await settleUnsaved())) return;
-  // Something was saved on the way: if that was this very file, what was read above is now the old version.
-  const settled = projectStore.getState();
-  if (settled.saved !== before) {
-    result = await api().invoke('project:open', chosen);
-    // The second read can take time too. Leave any newer work in the editor.
-    const current = projectStore.getState();
-    if (current.opened !== settled.opened || current.project !== settled.project) return;
-    if (!result.ok) {
-      notify('error', i18n.t(`errors.open.${result.error}`, { path: result.path }));
-      return;
+  await settleUnsaved(async () => {
+    // Something was saved on the way: if that was this very file, what was read above is now the old version.
+    const settled = projectStore.getState();
+    if (settled.saved !== before) {
+      result = await api().invoke('project:open', chosen);
+      // The second read can take time too. Leave any newer work in the editor.
+      const current = projectStore.getState();
+      if (current.opened !== settled.opened || current.project !== settled.project) return;
     }
-  }
-  projectStore.getState().load(result.project, result.path);
+    if (result.ok) projectStore.getState().load(result.project, result.path);
+    else notify('error', i18n.t(`errors.open.${result.error}`, { path: result.path }));
+  });
 }, undefined);
 
 /** Continues with work rescued from a crash. It stays unsaved until saved. */
 export const restoreProject = command(async (project: Project, filePath: string | null): Promise<void> => {
-  if (!(await settleUnsaved())) return;
-  projectStore.getState().load(project, null);
-  if (filePath) projectStore.setState({ filePath });
+  await settleUnsaved(() => {
+    projectStore.getState().load(project, null);
+    if (filePath) projectStore.setState({ filePath });
+  });
 }, undefined);
 
 /** Saves; `saveAs` (or a project never saved) asks where. Returns true when saved. */
 export const save = command((saveAs: boolean): Promise<boolean> => {
   // One save at a time: the second waits and then saves the project as it is by then.
-  const mine = saving.then(() => saveNow(saveAs));
+  const { opened } = projectStore.getState();
+  const mine = saving.then(() => saveNow(saveAs, opened));
   saving = mine.catch(() => undefined);
   return mine;
 }, false);
 
 let saving: Promise<unknown> = Promise.resolve();
 
-async function saveNow(saveAs: boolean): Promise<boolean> {
+/** Resolves once no save is running or waiting its turn. */
+async function savesDone(): Promise<void> {
+  let last: Promise<unknown>;
+  do {
+    last = saving;
+    await last;
+  } while (last !== saving);
+}
+
+/** `asked` is the project (its `opened`) the save was asked for. */
+async function saveNow(saveAs: boolean, asked: number): Promise<boolean> {
+  // Another project was opened while this waited its turn. Nobody asked to save that one.
+  if (projectStore.getState().opened !== asked) return false;
   commitActiveField();
   const { project, filePath, opened } = projectStore.getState();
   if (!project) return false;
@@ -163,12 +209,19 @@ async function saveNow(saveAs: boolean): Promise<boolean> {
 }
 
 export const closeProject = command(async (): Promise<void> => {
-  if (!(await settleUnsaved())) return;
-  projectStore.getState().close();
+  await settleUnsaved(() => projectStore.getState().close());
 }, undefined);
 
 /** The window's close button: settle unsaved work, then let the window go. */
 export const closeWindow = command(async (): Promise<void> => {
-  if (!(await settleUnsaved())) return;
-  await api().invoke('app:close');
+  await settleUnsaved(async () => {
+    // Stays paused once the window is on its way out.
+    const resumeCopies = pauseCopies();
+    try {
+      await api().invoke('app:close');
+    } catch (e) {
+      resumeCopies();
+      throw e;
+    }
+  });
 }, undefined);

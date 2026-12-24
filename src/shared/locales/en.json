@@ -18,7 +18,7 @@
     "links": "About Rezzo",
     "report": "Report a problem",
     "log": "Log",
-    "logHelp": "Opens the folder with the log of what went wrong. Attach rezzo.log when you report a problem.",
+    "logHelp": "Opens the folder with the log of what went wrong. File paths are left out of it. When you report a problem, look through rezzo.log and attach it.",
     "licenses": "Licenses"
   },
   "updates": {

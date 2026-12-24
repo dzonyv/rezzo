@@ -6,6 +6,7 @@ vi.mock('./transcription.ts', () => ({ cancelTranscription: () => {} }));
 
 const { closeProject, closeWindow, openProject, save, settleUnsaved } = await import('./actions.ts');
 const { promptStore } = await import('../ui/prompts.ts');
+const { startRecoveryCopies } = await import('./recovery.ts');
 const { isDirty, projectStore } = await import('./store.ts');
 
 /** The page's side of the bridge to the main process, with a disk of project files behind it. */
@@ -105,6 +106,23 @@ describe('save', () => {
     expect(disk.get(A)!.name).toBe('a3');
     expect(isDirty(state())).toBe(false);
   });
+
+  it("doesn't save another project opened while it waited its turn", async () => {
+    const b = newProject('b');
+    disk.set(B, b);
+    state().load(newProject('a'), A);
+    rename('a2');
+    const finish = holdNextCall();
+    const first = save(false);
+    const second = save(false);
+    await Promise.resolve();
+    state().load(b, B);
+    rename('not to be saved');
+    finish({ ok: true, path: A });
+    expect(await Promise.all([first, second])).toEqual([true, false]);
+    expect(disk.get(B)).toBe(b);
+    expect(isDirty(state())).toBe(true);
+  });
 });
 
 describe('opening the project that is already open', () => {
@@ -169,11 +187,247 @@ describe('settling unsaved work', () => {
     expect(invoke).not.toHaveBeenCalledWith('app:close');
   });
 
+  it.each([closeProject, closeWindow, () => openProject(B)])('waits for a running save, and asks when undo went past what it wrote (%#)', async (leave) => {
+    state().load(newProject('a'), A);
+    disk.set(B, newProject('b'));
+    rename('being saved');
+    const finish = holdNextCall();
+    const saving = save(false);
+    await Promise.resolve();
+    // Back at what the file had before the save, but the save is about to change that.
+    state().undo();
+    answerUnsaved('save');
+    const leaving = leave();
+    await new Promise((r) => setTimeout(r));
+    expect(state().project?.name).toBe('a');
+    expect(invoke).not.toHaveBeenCalledWith('app:close');
+    finish({ ok: true, path: A });
+    await Promise.all([saving, leaving]);
+    expect(disk.get(A)?.name).toBe('a');
+  });
+
+  it('stays when that question is cancelled', async () => {
+    state().load(newProject('a'), A);
+    rename('being saved');
+    const finish = holdNextCall();
+    const saving = save(false);
+    await Promise.resolve();
+    state().undo();
+    answerUnsaved('cancel');
+    const leaving = closeProject();
+    finish({ ok: true, path: A });
+    await Promise.all([saving, leaving]);
+    expect(state().project?.name).toBe('a');
+    expect(isDirty(state())).toBe(true);
+    // Redo is the version in the file.
+    state().redo();
+    expect(isDirty(state())).toBe(false);
+  });
+
+  describe('while a recovery copy is being written', () => {
+    /** Starts writing a copy of the open project; returns what ends the write. The copies there are, by path, are in `kept`. */
+    function holdCopy() {
+      const kept = new Set<string | null>();
+      let end = (_worked: boolean) => {};
+      const write = vi.fn((_project: Project, file: string | null) => new Promise<void>((resolve, reject) => {
+        end = (worked) => {
+          if (worked) kept.add(file);
+          if (worked) resolve();
+          else reject(new Error('EBUSY'));
+        };
+      }));
+      const { stop, check } = startRecoveryCopies({
+        unsaved: () => (isDirty(state()) ? { project: state().project!, filePath: state().filePath } : null),
+        write,
+        discard: (_id, file) => window.rezzo.invoke('project:discard-recovery', _id, file),
+        onFailing: () => {},
+      });
+      const answer = invoke.getMockImplementation()!;
+      invoke.mockImplementation(async (channel: string, ...args: unknown[]) => {
+        if (channel !== 'project:discard-recovery') return answer(channel, ...args);
+        // Not at once, so that leaving has something to wait for.
+        await new Promise((r) => setTimeout(r));
+        kept.delete(args[1] as string | null);
+      });
+      check();
+      return { kept, write, stop, check, end: (worked: boolean) => end(worked) };
+    }
+    const closed = () => invoke.mock.calls.some(([channel]) => channel === 'app:close');
+
+    it.each([true, false])('closes the window only once the copy of undone work is gone (written: %s)', async (worked) => {
+      state().load(newProject('a'), A);
+      rename('first');
+      const { kept, stop, check, end } = holdCopy();
+      end(true);
+      await new Promise((r) => setTimeout(r));
+      expect([...kept]).toEqual([A]);
+      rename('second');
+      check();
+      state().undo();
+      state().undo();
+      check();
+      let atClose: unknown[] | null = null;
+      const answer = invoke.getMockImplementation()!;
+      invoke.mockImplementation((channel: string, ...args: unknown[]) => {
+        if (channel === 'app:close') atClose = [...kept];
+        return answer(channel, ...args);
+      });
+      const leaving = closeWindow();
+      await new Promise((r) => setTimeout(r, 5));
+      expect(closed()).toBe(false);
+      end(worked);
+      await leaving;
+      expect(atClose).toEqual([]);
+      stop();
+    });
+
+    it('removes the copy of work that is dropped, although it was still being written', async () => {
+      state().load(newProject('a'), A);
+      rename('dropped');
+      const { kept, stop, end } = holdCopy();
+      answerUnsaved('discard');
+      const leaving = closeWindow();
+      await new Promise((r) => setTimeout(r, 5));
+      expect(closed()).toBe(false);
+      end(true);
+      await leaving;
+      expect(closed()).toBe(true);
+      expect([...kept]).toEqual([]);
+      stop();
+    });
+
+    it("asks again about work done after Don't save, and keeps copies of it again", async () => {
+      state().load(newProject('a'), A);
+      rename('dropped');
+      const { kept, stop, check, end } = holdCopy();
+      answerUnsaved('discard');
+      const leaving = closeWindow();
+      await new Promise((r) => setTimeout(r, 5));
+      rename('done since');
+      answerUnsaved('cancel');
+      end(true);
+      await leaving;
+      expect(closed()).toBe(false);
+      expect(state().project!.name).toBe('done since');
+      expect([...kept]).toEqual([]);
+      check();
+      end(true);
+      await new Promise((r) => setTimeout(r));
+      expect([...kept]).toEqual([A]);
+      stop();
+    });
+
+    it('writes no new copy of dropped work before the window is gone', async () => {
+      state().load(newProject('a'), A);
+      rename('first');
+      const { kept, write, stop, check, end } = holdCopy();
+      end(true);
+      await new Promise((r) => setTimeout(r));
+      // Newer than the copy, so the next round would write it.
+      rename('newer');
+      let rounds = 0;
+      const answer = invoke.getMockImplementation()!;
+      invoke.mockImplementation(async (channel: string, ...args: unknown[]) => {
+        // Rounds fall while the copy is being removed, right after that, and while the window is closing.
+        setTimeout(check);
+        const result = (await answer(channel, ...args)) as unknown;
+        if (rounds++ < 5) check();
+        return result;
+      });
+      answerUnsaved('discard');
+      await closeWindow();
+      check();
+      expect(closed()).toBe(true);
+      expect(write).toHaveBeenCalledTimes(1);
+      expect([...kept]).toEqual([]);
+      stop();
+    });
+
+    it("writes copies again when the window couldn't be closed", async () => {
+      state().load(newProject('a'), A);
+      rename('dropped');
+      const { kept, write, stop, check, end } = holdCopy();
+      end(true);
+      await new Promise((r) => setTimeout(r));
+      const answer = invoke.getMockImplementation()!;
+      invoke.mockImplementation((channel: string, ...args: unknown[]) => (channel === 'app:close' ? Promise.reject(new Error('no')) : answer(channel, ...args)));
+      answerUnsaved('discard');
+      await closeWindow();
+      expect([...kept]).toEqual([]);
+      check();
+      expect(write).toHaveBeenCalledTimes(2);
+      end(true);
+      await new Promise((r) => setTimeout(r));
+      expect([...kept]).toEqual([A]);
+      stop();
+    });
+
+    it('also waits for a save started while waiting for it', async () => {
+      state().load(newProject('a'), A);
+      rename('a2');
+      const { stop, end } = holdCopy();
+      state().undo();
+      const leaving = closeWindow();
+      await new Promise((r) => setTimeout(r, 5));
+      // Saved after all, and undone while the file is being written: that looks like nothing is unsaved.
+      state().redo();
+      const finish = holdNextCall();
+      const saving = save(false);
+      await new Promise((r) => setTimeout(r));
+      state().undo();
+      expect(isDirty(state())).toBe(false);
+      end(true);
+      await new Promise((r) => setTimeout(r, 20));
+      expect(closed()).toBe(false);
+      answerUnsaved('cancel');
+      finish({ ok: true, path: A });
+      await Promise.all([saving, leaving]);
+      expect(closed()).toBe(false);
+      expect(isDirty(state())).toBe(true);
+      stop();
+    });
+
+    it("lets a save pressed after Don't save finish before the window closes", async () => {
+      state().load(newProject('a'), A);
+      rename('a2');
+      const { stop, end } = holdCopy();
+      answerUnsaved('discard');
+      const leaving = closeWindow();
+      await new Promise((r) => setTimeout(r, 5));
+      const finish = holdNextCall();
+      const saving = save(false);
+      await new Promise((r) => setTimeout(r));
+      end(true);
+      await new Promise((r) => setTimeout(r, 20));
+      expect(closed()).toBe(false);
+      finish({ ok: true, path: A });
+      await Promise.all([saving, leaving]);
+      expect(closed()).toBe(true);
+      stop();
+    });
+
+    it('asks about work done while waiting for it', async () => {
+      state().load(newProject('a'), A);
+      rename('undone');
+      const { stop, end } = holdCopy();
+      state().undo();
+      const leaving = closeWindow();
+      await new Promise((r) => setTimeout(r, 5));
+      rename('done meanwhile');
+      answerUnsaved('cancel');
+      end(true);
+      await leaving;
+      expect(closed()).toBe(false);
+      expect(state().project!.name).toBe('done meanwhile');
+      stop();
+    });
+  });
+
   it('takes the value of the field being typed in before deciding nothing changed', async () => {
     state().load(newProject('a'), A);
     doc.activeElement = new HTMLElement(() => rename('typed'));
     answerUnsaved('cancel');
-    expect(await settleUnsaved()).toBe(false);
+    expect(await settleUnsaved(() => {})).toBe(false);
     expect(state().project!.name).toBe('typed');
   });
 });

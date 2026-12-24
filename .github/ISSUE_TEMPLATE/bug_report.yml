@@ -41,7 +41,7 @@ body:
     attributes:
       label: Log
       description: |
-        On the home screen, press **Log**. It opens a folder; drag `rezzo.log` here. The log has file and folder names in it, so look through it first if that matters to you.
+        On the home screen, press **Log**. It opens a folder; look through `rezzo.log`, then drag it here. Up to version 0.1.1 the log has your file and folder names in it. Newer versions leave file paths out.
   - type: textarea
     id: footage
     attributes:

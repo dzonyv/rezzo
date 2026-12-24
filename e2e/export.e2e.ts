@@ -187,6 +187,17 @@ describe('export', () => {
     expect((await readFile(video)).equals(original)).toBe(true);
   });
 
+  it("says why an export to a folder that isn't there failed, and leaves the folder out of the log", async () => {
+    const missing = path.join(dir, 'Tajni gost', 'kratki.mp4');
+    await exportFromList('Kratki', missing);
+    await expect.poll(() => page.locator('.export-error').textContent(), { timeout: 30_000 }).toBeTruthy();
+    await page.locator('.export-dialog').getByRole('button', { name: 'Close', exact: true }).click();
+    const logged = await readFile(path.join(dir, 'profile', 'logs', 'rezzo.log'), 'utf8');
+    expect(logged).toMatch(/error \[export\] .*\[path\]\.part: No such file/s);
+    expect(logged).not.toContain('Tajni gost');
+    expect(logged).not.toContain(path.basename(dir));
+  });
+
   it('writes the clip and says so', async () => {
     await exportFromList('Kratki', out());
     await page.getByRole('heading', { name: 'Clip exported' }).waitFor({ timeout: 60_000 });

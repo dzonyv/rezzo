@@ -3,7 +3,7 @@
  * and only projects naming files the app gave it. The page here is one
  * that asks for more than it should.
  */
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -93,12 +93,58 @@ describe('project files', () => {
     expect(await files.openProject(target)).toMatchObject({ ok: true, project: { id: project.id } });
   });
 
+  it('hands the page full paths, which it compares by', async () => {
+    const full = path.join(dir, 'a.rezzo');
+    picked = `${dir}/sub/../a.rezzo`;
+    const target = (await files.chooseWhereToSave(win, 'a'))!;
+    const project = newProject('a');
+    expect(await files.saveProject(project, target)).toEqual({ ok: true, path: full });
+    expect(await files.openProject(target)).toMatchObject({ ok: true, path: full });
+    await files.autosave(project, target);
+    expect(await files.recoveredProjects()).toMatchObject([{ filePath: full }]);
+    // Another spelling is the same copy.
+    await files.discardRecovery(project.id, full.toUpperCase());
+    expect(await files.recoveredProjects()).toEqual([]);
+  });
+
   it('opens a recent project after a restart', async () => {
     picked = path.join(dir, 'a.rezzo');
     await files.saveProject(newProject('a'), (await files.chooseWhereToSave(win, 'a'))!);
     vi.resetModules();
     files = await import('./project-files.ts');
     expect(await files.openProject(picked)).toMatchObject({ ok: true });
+  });
+
+  it("saves and opens although the recent list can't be written, and says so in the log", async () => {
+    // A folder in the way of recent.json.
+    await mkdir(path.join(dir, 'profile', 'recent.json'));
+    picked = path.join(dir, 'a.rezzo');
+    const target = (await files.chooseWhereToSave(win, 'a'))!;
+    const project = newProject('a');
+    await files.autosave(project, target);
+    expect(await files.saveProject(project, target)).toEqual({ ok: true, path: target });
+    expect(JSON.parse(await readFile(target, 'utf8'))).toMatchObject({ id: project.id });
+    // Saved work isn't offered again after a restart.
+    expect(await files.recoveredProjects()).toEqual([]);
+    expect(await files.openProject(target)).toMatchObject({ ok: true, project: { id: project.id } });
+    expect(await readFile(path.join(dir, 'profile', 'logs', 'rezzo.log'), 'utf8')).toMatch(/warn {2}\[recent projects\] .+ E[A-Z]+/);
+  });
+
+  it("saves although the recovery copy can't be removed, and says so in the log", async () => {
+    picked = path.join(dir, 'a.rezzo');
+    const target = (await files.chooseWhereToSave(win, 'a'))!;
+    const project = newProject('a');
+    await files.autosave(project, target);
+    // A folder in place of the copy: removing a file fails there.
+    const recovery = path.join(dir, 'profile', 'recovery');
+    const copy = path.join(recovery, (await readdir(recovery))[0]!);
+    await rm(copy);
+    await mkdir(copy);
+    expect(await files.saveProject(project, target)).toEqual({ ok: true, path: target });
+    expect(JSON.parse(await readFile(target, 'utf8'))).toMatchObject({ id: project.id });
+    expect(await readFile(path.join(dir, 'profile', 'logs', 'rezzo.log'), 'utf8')).toMatch(/warn {2}\[recovery\] /);
+    // The page asks again on its own, and hears whether it worked.
+    await expect(files.discardRecovery(project.id, target)).rejects.toThrow();
   });
 
   it('refuses to open or save a path nobody chose', async () => {

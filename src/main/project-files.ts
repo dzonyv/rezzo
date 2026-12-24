@@ -12,6 +12,7 @@ import { parseProject, PROJECT_EXTENSION, ProjectFormatError, projectSchema, ser
 import { translate } from '../shared/translate.ts';
 import { safeFileName, writeFileAtomic } from '../node/files.ts';
 import { hasExtensionOf } from '../shared/assets.ts';
+import { errorText, log } from './log.ts';
 import { isKnownAsset, isKnownSource, rememberAsset, rememberSource } from './media-protocol.ts';
 import { getSettings } from './settings.ts';
 
@@ -24,6 +25,7 @@ async function filters() {
   return [{ name: translate(uiLanguage, 'files.project'), extensions: [PROJECT_EXTENSION] }];
 }
 
+/** One key per file, however its path is spelled. The page compares the full paths it gets from here the same way (recovery.ts). */
 const fileKey = (file: string) => path.resolve(file).toLowerCase();
 
 /**
@@ -110,7 +112,7 @@ export async function openProject(file: string): Promise<OpenResult> {
     const project = parseProject(text);
     rememberFiles(project);
     await remember(file, project.name);
-    return { ok: true, path: file, project };
+    return { ok: true, path: path.resolve(file), project };
   } catch (e) {
     if (e instanceof ProjectFormatError) return { ok: false, path: file, error: e.code };
     throw e;
@@ -130,8 +132,13 @@ export async function saveProject(project: unknown, file: string, previous: stri
     return { ok: false, error: 'write-failed', detail: String(e) };
   }
   await remember(file, valid.name);
-  await discardRecovery(valid.id, previous);
-  return { ok: true, path: file };
+  try {
+    await discardRecovery(valid.id, previous);
+  } catch (e) {
+    // The project is in its file all the same, and the page has to know that. It asks for the copy to go until it does (recovery.ts).
+    log('warn', 'recovery', `couldn't remove the copy of a saved project: ${errorText(e)}`);
+  }
+  return { ok: true, path: path.resolve(file) };
 }
 
 const recentSchema = z.array(z.object({ path: z.string(), name: z.string(), openedAt: z.string() }));
@@ -144,10 +151,19 @@ async function readRecent(): Promise<z.infer<typeof recentSchema>> {
   }
 }
 
+/**
+ * Puts a project at the top of the recent list. It has been opened or saved
+ * by now, so a list that can't be written goes to the log and doesn't make
+ * that look failed.
+ */
 async function remember(file: string, name: string): Promise<void> {
   const others = (await readRecent()).filter((r) => path.resolve(r.path) !== path.resolve(file));
   const list = [{ path: file, name, openedAt: new Date().toISOString() }, ...others].slice(0, RECENT_LIMIT);
-  await writeFileAtomic(recentFile(), JSON.stringify(list, null, 2));
+  try {
+    await writeFileAtomic(recentFile(), JSON.stringify(list, null, 2));
+  } catch (e) {
+    log('warn', 'recent projects', `couldn't save the list: ${errorText(e)}`);
+  }
 }
 
 export async function recentProjects(): Promise<RecentProject[]> {
@@ -212,7 +228,8 @@ export async function recoveredProjects(): Promise<RecoveredProject[]> {
       // Through the upgrades: a copy from before an update is still someone's work.
       const project = parseProject(JSON.stringify(copy.project));
       rememberFiles(project);
-      const filePath = checkedPath(copy);
+      const checked = checkedPath(copy);
+      const filePath = checked && path.resolve(checked);
       if (filePath) grant(filePath);
       // A restored legacy copy may since have been autosaved under its new name.
       const key = recoveryFile(project.id, filePath);

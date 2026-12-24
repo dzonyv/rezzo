@@ -1,12 +1,14 @@
 # Rezzo 0.1.1 review follow-ups
 
 Reviewed on 2026-12-12 against `e7a6812`. The numbers match the original review.
-Items 1–5 are addressed in the accompanying changes. The following eleven items
-remain open. Use synthetic media and temporary profiles for reproductions.
+Items 1–5 were addressed first and are no longer listed. Items 6–9 and 13 are
+addressed too, and marked so below. Items 10–12 and 14–16 remain open. Use synthetic media and temporary profiles for reproductions.
 
 ## Transcript and project behavior
 
 ### 6. Word editor stops accepting changes at the same index
+
+**Addressed:** every start of the editor gets a fresh text box.
 
 In one segment, place the caret at the end of “danas” in “danas pričamo” and
 press Delete. The joined word is stored, but the input still shows “danas” and
@@ -18,6 +20,9 @@ the same. Verify the new text, Enter and Escape in both cases.
 
 ### 7. Retiming short words can reverse their order
 
+**Addressed:** a neighbour already under the minimum keeps its length, and a
+move with no room for it stops at the neighbours.
+
 Split an 80 ms word into “a i a i”, then move the second start to 40 ms.
 The third word now spans 80–80 ms while the fourth starts at 60 ms.
 Reject impossible moves or adjust the surrounding words without reversing
@@ -27,6 +32,9 @@ their order. Test intervals too short for the 40 ms minimum.
 
 ### 8. Recent list failures mask successful reads and writes
 
+**Addressed:** a recent list that can't be written goes to the log, and the
+project still opens or saves.
+
 In a temporary profile, place a directory at the path reserved for
 `recent.json`. Saving reports failure even after the project reached disk.
 Opening the valid file also fails. Report the history failure separately and
@@ -35,6 +43,9 @@ keep the successful operation's result.
 `src/main/project-files.ts` · `remember`, `saveProject`, `openProject`
 
 ### 9. Undo to the saved state leaves the unsaved indicator on
+
+**Addressed:** the history numbers every version and knows which one is in the
+file. A recovery copy goes as soon as nothing is unsaved.
 
 Rename a saved project and undo. The serialized document matches the saved
 one, but the unsaved dot remains. Track the saved revision in history and
@@ -72,6 +83,9 @@ button to another row if necessary. Check English and Serbian.
 ## Privacy and distribution
 
 ### 13. Diagnostic logs include full local paths
+
+**Addressed:** paths are taken out as the log is written, and out of files
+older versions left behind. The texts ask people to look through the file first.
 
 An export to a missing folder left its absolute path in the test profile's
 `rezzo.log`. The app invites users to attach this file manually to bug

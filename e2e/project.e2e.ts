@@ -7,6 +7,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import type { ElectronApplication, Page } from 'playwright-core';
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { AUTOSAVE_MS } from '../src/renderer/src/project/recovery.ts';
 import type { RezzoApi } from '../src/shared/api.ts';
 import { PROJECT_FORMAT } from '../src/shared/project.ts';
 import { answerOpenDialog, answerSaveDialog, holdSaveDialog, launchApp, type Launched, makeTestVideo, removeDir, stopApp } from './helpers.ts';
@@ -264,6 +265,103 @@ describe('projects', () => {
     await page.getByRole('button', { name: "Don't save" }).click();
     await closed;
     app = undefined;
+  });
+
+  it('has nothing unsaved after undoing back to the saved project, and closes without asking', async () => {
+    const { app: a, page } = await launch();
+    await newProjectFrom(a, page, video);
+    const file = path.join(dir, 'undone.rezzo');
+    await answerSaveDialog(a, file);
+    await page.getByRole('button', { name: 'Save', exact: true }).click();
+    const dirty = page.locator('.dirty');
+    await expect.poll(() => dirty.count()).toBe(0);
+
+    await nameField(page).fill('Draft');
+    await nameField(page).press('Enter');
+    await expect.poll(() => dirty.count()).toBe(1);
+    await page.getByRole('button', { name: 'Undo', exact: true }).click();
+    await expect.poll(() => dirty.count()).toBe(0);
+    await page.getByRole('button', { name: 'Redo', exact: true }).click();
+    await expect.poll(() => dirty.count()).toBe(1);
+    await page.getByRole('button', { name: 'Undo', exact: true }).click();
+    await expect.poll(() => page.title()).toBe('test-episode — Rezzo');
+
+    const closed = a.waitForEvent('close');
+    await a.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.close());
+    await closed;
+    app = undefined;
+  });
+
+  /** A saved project with a recovery copy of one change, and another change whose copy is being written until `letAutosave`. */
+  async function duringAutosave() {
+    const { app: a, page } = await launch();
+    // The page's clock can be moved on to the next autosave.
+    await page.clock.install();
+    await page.reload();
+    await newProjectFrom(a, page, video);
+    await answerSaveDialog(a, path.join(dir, 'closing.rezzo'));
+    await page.getByRole('button', { name: 'Save', exact: true }).click();
+    const dirty = page.locator('.dirty');
+    await expect.poll(() => dirty.count()).toBe(0);
+    const copies = () => readdir(path.join(dir, 'profile', 'recovery')).catch(() => []);
+
+    await nameField(page).fill('First');
+    await nameField(page).press('Enter');
+    await expect.poll(() => dirty.count()).toBe(1);
+    await page.clock.fastForward(AUTOSAVE_MS);
+    await expect.poll(async () => (await copies()).length).toBe(1);
+
+    // From here on, main's own handler only runs when the test says so.
+    await a.evaluate(({ ipcMain }) => {
+      type Handler = Parameters<typeof ipcMain.handle>[1];
+      const g = globalThis as typeof globalThis & { autosaving: boolean; letAutosave: () => void };
+      const autosave = (ipcMain as unknown as { _invokeHandlers: Map<string, Handler> })._invokeHandlers.get('project:autosave')!;
+      const allowed = new Promise<void>((resolve) => (g.letAutosave = resolve));
+      g.autosaving = false;
+      ipcMain.removeHandler('project:autosave');
+      ipcMain.handle('project:autosave', async (...args) => {
+        g.autosaving = true;
+        await allowed;
+        return autosave(...args) as unknown;
+      });
+    });
+    await nameField(page).fill('Second');
+    await nameField(page).press('Enter');
+    await expect.poll(() => page.title()).toContain('Second');
+    await page.clock.fastForward(AUTOSAVE_MS);
+    await expect.poll(() => a.evaluate(() => (globalThis as typeof globalThis & { autosaving: boolean }).autosaving)).toBe(true);
+    const letAutosave = () => a.evaluate(() => (globalThis as typeof globalThis & { letAutosave: () => void }).letAutosave());
+    return { a, page, dirty, copies, letAutosave };
+  }
+
+  it.each(['undone', 'dropped'])('leaves no recovery copy of %s work when the window closes while one is being written', async (how) => {
+    const { a, page, dirty, copies, letAutosave } = await duringAutosave();
+    if (how === 'undone') {
+      await page.getByRole('button', { name: 'Undo', exact: true }).click();
+      await page.getByRole('button', { name: 'Undo', exact: true }).click();
+      await expect.poll(() => dirty.count()).toBe(0);
+    }
+    const closed = a.waitForEvent('close');
+    await a.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.close());
+    if (how === 'dropped') await page.getByRole('button', { name: "Don't save" }).click();
+    // Time to close too early in.
+    await new Promise((r) => setTimeout(r, 500));
+    await letAutosave();
+    await closed;
+    app = undefined;
+    expect(await copies()).toEqual([]);
+  });
+
+  it("asks again about a change made after Don't save, while the window waits to close", async () => {
+    const { a, page, letAutosave } = await duringAutosave();
+    await a.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.close());
+    await page.getByRole('button', { name: "Don't save" }).click();
+    await nameField(page).fill('Third');
+    await nameField(page).press('Enter');
+    await expect.poll(() => page.title()).toContain('Third');
+    await letAutosave();
+    await page.getByRole('button', { name: 'Cancel' }).click();
+    expect(await nameField(page).inputValue()).toBe('Third');
   });
 
   /** Leaves a crash copy of a project called "Lost work" behind. */

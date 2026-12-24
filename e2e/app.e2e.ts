@@ -2,7 +2,7 @@
  * End-to-end checks against the built app (`npm run build` first).
  * Each test gets a fresh user data folder.
  */
-import { mkdtemp, readFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
@@ -134,6 +134,19 @@ describe('app', () => {
     });
     await page.getByRole('button', { name: 'Log', exact: true }).click();
     await expect.poll(() => launched.evaluate(() => (globalThis as { paths?: string[] }).paths?.[0] ?? '')).toBe(path.join(userData, 'logs'));
+  });
+
+  it('leaves file paths out of the log, also out of one an older version wrote', async () => {
+    const file = path.join(userData, 'logs', 'rezzo.log');
+    await mkdir(path.dirname(file));
+    await writeFile(file, '2026-11-18T10:00:00.000Z error [export] ffmpeg.exe exited with 1: D:\\Tajni gost\\a.mp4: No such file or directory\n');
+    const page = await (await launch()).firstWindow();
+    await page.locator('h1').waitFor();
+    await page.evaluate(() => console.error("can't read C:\\Tajni gost\\Šećer 1.mp4: gone"));
+    const logged = () => readFile(file, 'utf8');
+    await expect.poll(logged).toContain("can't read [path].mp4: gone");
+    expect(await logged()).toContain('exited with 1: [path].mp4: No such file or directory');
+    expect(await logged()).not.toMatch(/Tajni|Šećer/);
   });
 
   it('closes while the page reloads', async () => {
