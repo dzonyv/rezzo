@@ -62,9 +62,8 @@ export function keepRecoveryCopies(): () => void {
     onFailing: (detail) => notify('error', i18n.t('errors.recovery', { detail })),
   });
   const unsubscribe = projectStore.subscribe((state, before) => {
-    const { project, filePath } = before;
-    // Every finished save has removed the copy, also of work done while it ran.
-    if (project && state.saves !== before.saves) copies.saved({ project, filePath });
+    // Every finished save has removed the copy, also of work done while it ran, or since the same file was opened again.
+    if (state.lastSave && state.lastSave !== before.lastSave) copies.saved(state.lastSave);
     else if (isDirty(before) && !isDirty(state)) copies.check();
   });
   return () => {

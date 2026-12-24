@@ -141,21 +141,25 @@ export const openProject = command(async (path: string | null = null): Promise<v
   const chosen = path ?? (await api().invoke('project:choose'));
   if (!chosen) return;
   // Read before asking about unsaved work, so a file that can't be opened costs nothing.
+  let before = projectStore.getState().lastSave;
   let result = await api().invoke('project:open', chosen);
   if (!result.ok) {
     notify('error', i18n.t(`errors.open.${result.error}`, { path: result.path }));
     return;
   }
-  const before = projectStore.getState().saved;
+  const file = result.path;
   await settleUnsaved(async () => {
-    // Something was saved on the way: if that was this very file, what was read above is now the old version.
     const settled = projectStore.getState();
-    if (settled.saved !== before) {
+    // After "Don't save" an earlier save can still be running. If it's to this very file, the file is about to change.
+    if (writingTo?.toLowerCase() === file.toLowerCase()) await savesDone();
+    // Something was saved since the file was read: if that was this very file, what was read is now the old version.
+    while (projectStore.getState().lastSave !== before) {
+      before = projectStore.getState().lastSave;
       result = await api().invoke('project:open', chosen);
-      // The second read can take time too. Leave any newer work in the editor.
-      const current = projectStore.getState();
-      if (current.opened !== settled.opened || current.project !== settled.project) return;
     }
+    // Waiting and reading again take time too. Leave any newer work in the editor.
+    const current = projectStore.getState();
+    if (current.opened !== settled.opened || current.project !== settled.project) return;
     if (result.ok) projectStore.getState().load(result.project, result.path);
     else notify('error', i18n.t(`errors.open.${result.error}`, { path: result.path }));
   });
@@ -179,6 +183,8 @@ export const save = command((saveAs: boolean): Promise<boolean> => {
 }, false);
 
 let saving: Promise<unknown> = Promise.resolve();
+/** The file the running save writes; null when there's none, or when the user is still to pick it. */
+let writingTo: string | null = null;
 
 /** Resolves once no save is running or waiting its turn. */
 async function savesDone(): Promise<void> {
@@ -197,7 +203,8 @@ async function saveNow(saveAs: boolean, asked: number): Promise<boolean> {
   const { project, filePath, opened } = projectStore.getState();
   if (!project) return false;
   projectStore.getState().endGesture();
-  const result = await api().invoke('project:save', project, filePath, saveAs);
+  writingTo = saveAs ? null : filePath;
+  const result = await api().invoke('project:save', project, filePath, saveAs).finally(() => (writingTo = null));
   if (!result) return false;
   if (!result.ok) {
     notify('error', i18n.t('errors.save', { detail: result.detail }));
@@ -205,6 +212,7 @@ async function saveNow(saveAs: boolean, asked: number): Promise<boolean> {
   }
   // Another project may have been opened while this one was being written; the file isn't that one's.
   if (projectStore.getState().opened === opened) projectStore.getState().markSaved(project, result.path);
+  projectStore.getState().noteSave(project, filePath);
   return true;
 }
 
