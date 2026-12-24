@@ -261,7 +261,11 @@ describe('projects', () => {
 
     const closed = a.waitForEvent('close');
     await a.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.close());
-    await page.getByRole('button', { name: "Don't save" }).click();
+    // The window can be gone before Playwright hears that its click went through.
+    const click = page.getByRole('button', { name: "Don't save" }).click();
+    await click.catch((e: unknown) => {
+      if (!String(e).includes('has been closed')) throw e;
+    });
     await closed;
     app = undefined;
   });
