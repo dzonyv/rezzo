@@ -176,6 +176,8 @@ describe('suggested clips', () => {
     key = cached.key;
     const servers = await serversStarted();
     expect(servers).not.toEqual([]);
+    // Without a real id, `running` would say it's stopped.
+    expect(servers.every((pid) => Number.isInteger(pid) && pid > 0)).toBe(true);
     await expect.poll(() => servers.filter(running)).toEqual([]);
     // Without a GPU it was the CPU build, downloaded just now; with one, the build that ships with the app.
     expect(existsSync(path.join(dir, 'local', 'tools', 'llama-cpu', '.installed'))).toBe(device === 'cpu');
