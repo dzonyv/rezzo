@@ -107,6 +107,21 @@ describe('project files', () => {
     expect(await files.recoveredProjects()).toEqual([]);
   });
 
+  it('reads a file that is being saved only once that is done, however its path is spelled', async () => {
+    const file = path.join(dir, 'a.rezzo');
+    picked = file;
+    await files.chooseWhereToSave(win, 'a');
+    const project = newProject('old');
+    await files.saveProject(project, file);
+    const saving = files.saveProject({ ...project, name: 'new' }, file);
+    const opened = files.openProject(path.join(dir, 'x', '..', 'A.REZZO'));
+    expect(await opened).toMatchObject({ ok: true, project: { name: 'new' } });
+    expect(await saving).toMatchObject({ ok: true });
+    // One that fails doesn't hold up the next read.
+    await expect(files.saveProject({ nonsense: true }, file)).rejects.toThrow();
+    expect(await files.openProject(file)).toMatchObject({ ok: true, project: { name: 'new' } });
+  });
+
   it('opens a recent project after a restart', async () => {
     picked = path.join(dir, 'a.rezzo');
     await files.saveProject(newProject('a'), (await files.chooseWhereToSave(win, 'a'))!);

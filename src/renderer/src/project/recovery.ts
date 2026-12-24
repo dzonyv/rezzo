@@ -121,7 +121,8 @@ export function startRecoveryCopies({ unsaved: open, write, discard, onFailing }
     const work = write(now.project, now.filePath)
       .then(() => {
         written = overtaken ? null : now;
-        unwanted.delete(slot(now));
+        // Overtaken, it may still be there: it stays on the list until it's written again or removed.
+        if (!overtaken) unwanted.delete(slot(now));
         if (toldAbout === id) toldAbout = null;
         // Saved, undone or closed while the copy was being written: the copy came after its clean-up, and would be offered as lost work.
         const current = unsaved();
