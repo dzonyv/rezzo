@@ -10,6 +10,9 @@ describe('redactPaths', () => {
     ["ENOENT: no such file or directory, open 'C:\\Users\\Korisnik\\Tajni Šećer\\ep 1.rezzo'", "ENOENT: no such file or directory, open '[path].rezzo'"],
     ["EPERM: operation not permitted, rename 'D:\\Tajni gost\\a.mp4.12.3.tmp' -> 'D:\\Tajni gost\\a.mp4'", "EPERM: operation not permitted, rename '[path].tmp' -> '[path].mp4'"],
     ["ENOENT: mkdir 'C:\\Tajni Gost'", "ENOENT: mkdir '[path]'"],
+    // No quotes, with the code after the path.
+    ['Error: spawn C:\\Tajni gost\\ffmpeg.exe ENOENT\n    at x', 'Error: spawn [path].exe ENOENT\n    at x'],
+    ['spawn C:\\Klijent\\Tajni EMINA', 'spawn [path]'],
     // Apostrophes, dots and brackets in names.
     ["open 'C:\\Gost's videos\\Dr.Gost (1).mp4' failed", "open '[path].mp4' failed"],
     ["open 'C:\\a\\Tajni' Gost\\x.mp4'", "open '[path].mp4'"],
@@ -68,6 +71,8 @@ describe('redactPaths', () => {
     'left 0a1b2c.mp4 for the next clean-up: EBUSY',
     'speed=1.2x // done',
     'GET https://example.com/?next=https%3A%2F%2Fexample.com%2Fa 404',
+    'GET https://example.com/search?q=100%2F%2F2 404',
+    'GET https://example.com/search?term=%2F%2F 404',
   ])('leaves alone: %s', (text) => expect(redactPaths(text)).toBe(text));
 
   describe("the app's own files", () => {

@@ -25,8 +25,8 @@ const SERVER = String.raw`[^\s\\/<>:"|?*]+`;
 const SHARE = String.raw`(?<!\\)\\{2,}(?:\?\\+|\.\\+UNC\\+)?${SERVER}[\\/]+(?=[^\s\\/])`;
 /** The same starting with forward slashes, and file://server/share. The lookbehind leaves https:// alone. */
 const SHARE_URL = String.raw`(?:(?<=file:)/{2,}${SERVER}/|(?<![\p{L}\p{N}:/\\])//${SERVER}[\\/]+)(?=[^\s\\/])`;
-/** A whole path encoded into a URL, as in rezzo-media://file/?path=C%3A%5C… The slashes of an encoded https:// aren't a share's. */
-const ENCODED = String.raw`(?:(?<![\p{L}\p{N}])[a-z]%3A|%5C%5C|(?:(?<!%3A)|(?<=file%3A))%2F%2F)[^\s"<>:&]*`;
+/** A whole path encoded into a URL, as in rezzo-media://file/?path=C%3A%5C… Encoded forward slashes also need a folder after the server: they're in ordinary URLs too, as those of an encoded https:// are. */
+const ENCODED = String.raw`(?:(?<![\p{L}\p{N}])[a-z]%3A|%5C%5C|(?:(?<!%3A)|(?<=file%3A))%2F%2F(?=(?:(?!%2F|%5C)[^\s"<>:&?=/])+(?:%2F|%5C)[^\s"<>:&]))[^\s"<>:&]*`;
 /**
  * Where another path begins. A share only counts after a space or
  * punctuation: inside a path, doubled backslashes are just the separator.
@@ -36,6 +36,9 @@ const NEXT = String.raw`${DRIVE}|(?<=[\s'\x60(\[{=,;])(?:${SHARE}|${SHARE_URL})|
 const REST = String.raw`(?:(?!${NEXT})[^<>:"|?*\r\n])*`;
 
 const PATHS = new RegExp(`${ENCODED}|(?:${DRIVE}|${SHARE}|${SHARE_URL})${REST}`, 'giu');
+
+/** What Node writes after a program's path that isn't in quotes: spawn C:\…\ffmpeg.exe ENOENT. Only known codes, since anything else may be part of a name. */
+const CODE = / (?:ENOENT|EACCES|EPERM|EBUSY|EMFILE|ENFILE|ENOMEM|ENOTDIR|EINVAL|ENAMETOOLONG|ETXTBSY|UNKNOWN)$/;
 
 /** One spelling for comparing: single backslashes, no \\?\ in front, URL escapes undone. */
 function plain(file: string): string {
@@ -67,7 +70,7 @@ function pathLength(found: string, before: string, cut: boolean): number {
   // Step by step from the end: a regex with $ tries again from every dot of a long row of them.
   let end = found.length;
   while (end > 0 && /[\s'`()[\]{},.;…]/.test(found[end - 1]!)) end--;
-  return end;
+  return end - (CODE.exec(found.slice(Math.max(0, end - 20), end))?.[0].length ?? 0);
 }
 
 /** `text` without local paths; `appFolders` are the app's own, whose files keep their place in it. */
