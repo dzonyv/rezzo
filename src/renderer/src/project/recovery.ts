@@ -75,6 +75,8 @@ export function startRecoveryCopies({ unsaved: open, write, discard, onFailing }
   /** The file being written, and those being removed. One file never has both at once: whichever ended last would win. */
   let writing: string | null = null;
   const removing = new Set<string>();
+  /** A save has removed the copy being written, maybe after it was written: its answer doesn't tell whether it's there. */
+  let overtaken = false;
   /** A write is waiting for a removal to end. */
   let waiting = false;
   /** The project whose user has been told its copies fail. */
@@ -115,10 +117,12 @@ export function startRecoveryCopies({ unsaved: open, write, discard, onFailing }
     }
     const { id } = now.project;
     writing = slot(now);
+    overtaken = false;
     const work = write(now.project, now.filePath)
       .then(() => {
-        written = now;
-        unwanted.delete(slot(now));
+        written = overtaken ? null : now;
+        // Overtaken, it may still be there: it stays on the list until it's written again or removed.
+        if (!overtaken) unwanted.delete(slot(now));
         if (toldAbout === id) toldAbout = null;
         // Saved, undone or closed while the copy was being written: the copy came after its clean-up, and would be offered as lost work.
         const current = unsaved();
@@ -132,6 +136,9 @@ export function startRecoveryCopies({ unsaved: open, write, discard, onFailing }
         toldAbout = id;
         // Undone while this was being written: the copy before it is still there, and the window may be closed before the next round.
         if (!unsaved()) check();
+      })
+      .then(() => {
+        if (overtaken) check();
       });
     track(work);
   };
@@ -139,6 +146,7 @@ export function startRecoveryCopies({ unsaved: open, write, discard, onFailing }
     unwanted.set(slot(copy), copy);
     // Edits made during the save need a copy of their own again.
     if (written && slot(written) === slot(copy)) written = null;
+    if (writing === slot(copy)) overtaken = true;
     check();
   };
   const timer = setInterval(check, everyMs);

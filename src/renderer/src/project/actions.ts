@@ -104,11 +104,19 @@ export const settleUnsaved = command(async (leave: () => unknown): Promise<boole
   return true;
 }, false);
 
+/**
+ * Goes up with every command that opens or closes a project. Reading a file
+ * can take a while; if there's been a newer command by then, that one counts.
+ */
+let leaving = 0;
+
 /** Starts a project from a video: `file`, or one the user picks. */
 export const createProject = command(async (file: string | null = null): Promise<void> => {
   const chosen = file ?? (await api().invoke('episode:choose'));
   if (!chosen) return;
+  const mine = ++leaving;
   const result = await api().invoke('episode:import', chosen);
+  if (leaving !== mine) return;
   if (!result.ok) {
     notify('error', i18n.t(`errors.import.${result.error}`, { path: chosen }));
     return;
@@ -141,20 +149,29 @@ export const openProject = command(async (path: string | null = null): Promise<v
   const chosen = path ?? (await api().invoke('project:choose'));
   if (!chosen) return;
   // Read before asking about unsaved work, so a file that can't be opened costs nothing.
-  let result = await api().invoke('project:open', chosen);
+  const mine = ++leaving;
+  let steps = 0;
+  const read = () => {
+    steps = saveSteps;
+    return api().invoke('project:open', chosen);
+  };
+  let result = await read();
+  if (leaving !== mine) return;
   if (!result.ok) {
     notify('error', i18n.t(`errors.open.${result.error}`, { path: result.path }));
     return;
   }
-  const before = projectStore.getState().saved;
   await settleUnsaved(async () => {
-    // Something was saved on the way: if that was this very file, what was read above is now the old version.
     const settled = projectStore.getState();
-    if (settled.saved !== before) {
-      result = await api().invoke('project:open', chosen);
-      // The second read can take time too. Leave any newer work in the editor.
-      const current = projectStore.getState();
-      if (current.opened !== settled.opened || current.project !== settled.project) return;
+    // Something was saved since the file was read, or, after "Don't save", still is being saved. If that's this
+    // very file, what was read is the old version. The main process reads a file only once it's done writing it.
+    if (saveSteps !== steps || isSaving()) {
+      do result = await read();
+      while (saveSteps !== steps);
+      // That takes time too. Leave any newer work in the editor.
+      if (projectStore.getState().opened !== settled.opened) return;
+      commitActiveField();
+      if (projectStore.getState().project !== settled.project) return;
     }
     if (result.ok) projectStore.getState().load(result.project, result.path);
     else notify('error', i18n.t(`errors.open.${result.error}`, { path: result.path }));
@@ -163,6 +180,7 @@ export const openProject = command(async (path: string | null = null): Promise<v
 
 /** Continues with work rescued from a crash. It stays unsaved until saved. */
 export const restoreProject = command(async (project: Project, filePath: string | null): Promise<void> => {
+  leaving++;
   await settleUnsaved(() => {
     projectStore.getState().load(project, null);
     if (filePath) projectStore.setState({ filePath });
@@ -179,6 +197,9 @@ export const save = command((saveAs: boolean): Promise<boolean> => {
 }, false);
 
 let saving: Promise<unknown> = Promise.resolve();
+/** Goes up when a save starts and when it ends. Only one runs at a time, so it's odd while one does. */
+let saveSteps = 0;
+const isSaving = (): boolean => saveSteps % 2 === 1;
 
 /** Resolves once no save is running or waiting its turn. */
 async function savesDone(): Promise<void> {
@@ -197,7 +218,8 @@ async function saveNow(saveAs: boolean, asked: number): Promise<boolean> {
   const { project, filePath, opened } = projectStore.getState();
   if (!project) return false;
   projectStore.getState().endGesture();
-  const result = await api().invoke('project:save', project, filePath, saveAs);
+  saveSteps++;
+  const result = await api().invoke('project:save', project, filePath, saveAs).finally(() => saveSteps++);
   if (!result) return false;
   if (!result.ok) {
     notify('error', i18n.t('errors.save', { detail: result.detail }));
@@ -205,15 +227,18 @@ async function saveNow(saveAs: boolean, asked: number): Promise<boolean> {
   }
   // Another project may have been opened while this one was being written; the file isn't that one's.
   if (projectStore.getState().opened === opened) projectStore.getState().markSaved(project, result.path);
+  projectStore.getState().noteSave(project, filePath);
   return true;
 }
 
 export const closeProject = command(async (): Promise<void> => {
+  leaving++;
   await settleUnsaved(() => projectStore.getState().close());
 }, undefined);
 
 /** The window's close button: settle unsaved work, then let the window go. */
 export const closeWindow = command(async (): Promise<void> => {
+  leaving++;
   await settleUnsaved(async () => {
     // Stays paused once the window is on its way out.
     const resumeCopies = pauseCopies();

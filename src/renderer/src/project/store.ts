@@ -16,12 +16,17 @@ export interface ProjectState {
   project: Project | null;
   /** Where the project was last saved or opened from; null until first saved. */
   filePath: string | null;
-  /** The document as last saved. After undo the open one can be equal to it without being the same object; see `unsaved`. */
-  saved: Project | null;
   /** The open document isn't the one in the file, or has no file yet. */
   unsaved: boolean;
   /** Goes up each time a project is opened or closed, so work that was started for one can tell it has been replaced. */
   opened: number;
+  /**
+   * What the last finished save wrote and the path the project had before
+   * it, a new object each time, so also when the version already in the
+   * file is saved again. A save of a project that has been replaced since
+   * counts too.
+   */
+  lastSave: { project: Project; filePath: string | null } | null;
   undoLabel: EditLabel | undefined;
   redoLabel: EditLabel | undefined;
 }
@@ -37,7 +42,10 @@ export interface ProjectActions {
   endGesture(): void;
   undo(): void;
   redo(): void;
+  /** `project` of the open project's history has been written to `filePath`. */
   markSaved(project: Project, filePath: string): void;
+  /** A save has finished, whether or not its project is still open. */
+  noteSave(project: Project, previousPath: string | null): void;
 }
 
 export type ProjectStore = ReturnType<typeof createProjectStore>;
@@ -58,20 +66,20 @@ export function createProjectStore() {
     return {
       project: null,
       filePath: null,
-      saved: null,
       unsaved: false,
       opened: 0,
+      lastSave: null,
       undoLabel: undefined,
       redoLabel: undefined,
 
       load(project, filePath) {
         history = new History(project);
         if (filePath) history.markSaved(project);
-        sync({ filePath, saved: filePath ? project : null, opened: get().opened + 1 });
+        sync({ filePath, opened: get().opened + 1 });
       },
       close() {
         history = undefined;
-        sync({ filePath: null, saved: null, opened: get().opened + 1 });
+        sync({ filePath: null, opened: get().opened + 1 });
       },
       edit(label, recipe) {
         history?.edit(label, recipe);
@@ -101,7 +109,10 @@ export function createProjectStore() {
       },
       markSaved(project, filePath) {
         history?.markSaved(project);
-        sync({ saved: project, filePath });
+        sync({ filePath });
+      },
+      noteSave(project, previousPath) {
+        set({ lastSave: { project, filePath: previousPath } });
       },
     };
   });

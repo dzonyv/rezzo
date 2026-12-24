@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { newProject, type Project } from '../../../shared/project.ts';
 
 vi.mock('../export/state.ts', () => ({ isExporting: () => false, cancelExport: async () => {} }));
@@ -6,8 +6,9 @@ vi.mock('./transcription.ts', () => ({ cancelTranscription: () => {} }));
 
 const { closeProject, closeWindow, openProject, save, settleUnsaved } = await import('./actions.ts');
 const { promptStore } = await import('../ui/prompts.ts');
-const { startRecoveryCopies } = await import('./recovery.ts');
+const { AUTOSAVE_MS, startRecoveryCopies } = await import('./recovery.ts');
 const { isDirty, projectStore } = await import('./store.ts');
+const { keepRecoveryCopies } = await import('./useProjectChrome.ts');
 
 /** The page's side of the bridge to the main process, with a disk of project files behind it. */
 const disk = new Map<string, Project>();
@@ -61,6 +62,135 @@ beforeEach(() => {
     }
     if (channel === 'project:open') return { ok: true, path: args[0], project: disk.get(args[0] as string) };
     return undefined;
+  });
+});
+
+describe('recovery copies around a save', () => {
+  /** The names in the copies there are, by path. Like the main process, a save that worked removes the copy at the path it had before. */
+  const copies = new Map<string, string>();
+  let stop = () => {};
+  /** Starts a save that stays running; returns what ends it. */
+  function holdSave(saveAs = false) {
+    let end = (_result: { ok: boolean; path?: string }) => {};
+    const answer = invoke.getMockImplementation()!;
+    invoke.mockImplementation((channel: string, ...args: unknown[]) => {
+      if (channel !== 'project:save') return answer(channel, ...args);
+      return new Promise((resolve) => {
+        end = (result) => {
+          if (result.ok) copies.delete(args[1] as string);
+          resolve(result);
+        };
+      });
+    });
+    const saving = save(saveAs);
+    return async (result: { ok: boolean; path?: string }) => {
+      end(result);
+      await saving;
+    };
+  }
+  const round = () => vi.advanceTimersByTimeAsync(AUTOSAVE_MS);
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    copies.clear();
+    const answer = invoke.getMockImplementation()!;
+    invoke.mockImplementation(async (channel: string, ...args: unknown[]) => {
+      if (channel === 'project:autosave') copies.set(args[1] as string, (args[0] as Project).name);
+      else if (channel === 'project:discard-recovery') copies.delete(args[1] as string);
+      else return answer(channel, ...args) as unknown;
+    });
+    stop = keepRecoveryCopies();
+  });
+  afterEach(() => {
+    stop();
+    vi.useRealTimers();
+  });
+
+  it('writes one again for work done while the version already in the file was saved again', async () => {
+    state().load(newProject('a'), A);
+    const finish = holdSave();
+    await round();
+    rename('a2');
+    await round();
+    expect([...copies]).toEqual([[A, 'a2']]);
+    await finish({ ok: true, path: A });
+    await round();
+    expect([...copies]).toEqual([[A, 'a2']]);
+  });
+
+  it('moves it to the new file when that save was a Save As', async () => {
+    state().load(newProject('a'), A);
+    const finish = holdSave(true);
+    await round();
+    rename('a2');
+    await round();
+    await finish({ ok: true, path: B });
+    await round();
+    expect([...copies]).toEqual([[B, 'a2']]);
+  });
+
+  it('leaves it alone when the save failed', async () => {
+    state().load(newProject('a'), A);
+    const finish = holdSave();
+    await round();
+    rename('a2');
+    await round();
+    await finish({ ok: false });
+    await round();
+    expect([...copies]).toEqual([[A, 'a2']]);
+    expect(invoke.mock.calls.filter(([channel]) => channel === 'project:autosave')).toHaveLength(1);
+  });
+
+  it('writes one again when the save removed it before the page heard it was written', async () => {
+    state().load(newProject('a'), A);
+    const finish = holdSave();
+    await round();
+    rename('a2');
+    let heard = () => {};
+    const answer = invoke.getMockImplementation()!;
+    invoke.mockImplementation(async (channel: string, ...args: unknown[]) => {
+      const result = (await answer(channel, ...args)) as unknown;
+      if (channel === 'project:autosave') await new Promise<void>((resolve) => (heard = resolve));
+      return result;
+    });
+    await round();
+    expect([...copies]).toEqual([[A, 'a2']]);
+    await finish({ ok: true, path: A });
+    expect([...copies]).toEqual([]);
+    heard();
+    await vi.advanceTimersByTimeAsync(0);
+    expect([...copies]).toEqual([[A, 'a2']]);
+    heard();
+  });
+
+  it('writes one again when a save from before the project was opened again removed it', async () => {
+    const a = newProject('a');
+    state().load(a, A);
+    rename('a2');
+    const finish = holdSave(true);
+    await round();
+    state().load(a, A);
+    rename('a4');
+    await round();
+    expect([...copies]).toEqual([[A, 'a4']]);
+    await finish({ ok: true, path: B });
+    await round();
+    expect([...copies]).toEqual([[A, 'a4']]);
+    expect(state().filePath).toBe(A);
+    expect(isDirty(state())).toBe(true);
+  });
+
+  it("doesn't touch the copy of a project opened during the save", async () => {
+    state().load(newProject('a'), A);
+    const finish = holdSave();
+    await round();
+    state().load(newProject('b'), B);
+    rename('b2');
+    await round();
+    await finish({ ok: true, path: A });
+    await round();
+    expect([...copies]).toEqual([[B, 'b2']]);
+    expect(invoke.mock.calls.filter(([channel]) => channel === 'project:autosave')).toHaveLength(1);
   });
 });
 
@@ -152,6 +282,232 @@ describe('opening the project that is already open', () => {
     expect(disk.get(A)!.name).toBe('new work');
     expect(state().project!.name).toBe('new work');
     expect(isDirty(state())).toBe(false);
+  });
+
+  /** Reads of A answer with what's on the disk when they're asked; the first one arrives when the returned function is called. */
+  function holdFirstRead() {
+    let arrive = () => {};
+    const answer = invoke.getMockImplementation()!;
+    let first = true;
+    invoke.mockImplementation(async (channel: string, ...args: unknown[]) => {
+      const result = (await answer(channel, ...args)) as unknown;
+      if (channel === 'project:open' && first) {
+        first = false;
+        await new Promise<void>((resolve) => (arrive = resolve));
+      }
+      return result;
+    });
+    return () => arrive();
+  }
+  const settle = () => new Promise((r) => setTimeout(r));
+
+  it('loads what a save wrote while the file was being read', async () => {
+    const a = newProject('a');
+    disk.set(A, a);
+    state().load(a, A);
+    rename('a2');
+    const arrive = holdFirstRead();
+    const opening = openProject(A);
+    await settle();
+    await save(false);
+    arrive();
+    await opening;
+    expect(state().project!.name).toBe('a2');
+    expect(isDirty(state())).toBe(false);
+  });
+
+  it('loads what an unchanged project saved over the file while it was being read', async () => {
+    const a = newProject('a');
+    disk.set(B, newProject('b'));
+    state().load(a, A);
+    const arrive = holdFirstRead();
+    const opening = openProject(B);
+    await settle();
+    // Save As, with B picked in the dialog.
+    invoke.mockImplementationOnce(async () => {
+      disk.set(B, a);
+      return { ok: true, path: B };
+    });
+    await save(true);
+    arrive();
+    await opening;
+    expect(state().project!.name).toBe('a');
+    expect(isDirty(state())).toBe(false);
+  });
+
+  /**
+   * Makes the next save write `file` only once the returned function is
+   * called. Like the main process, a read of that file waits for it.
+   */
+  function holdWrite(file: string) {
+    let write = () => {};
+    const written = new Promise<void>((resolve) => (write = resolve));
+    const answer = invoke.getMockImplementation()!;
+    let saves = 0;
+    invoke.mockImplementation(async (channel: string, ...args: unknown[]) => {
+      if (channel === 'project:open' && args[0] === file && saves > 0) await written;
+      if (channel !== 'project:save' || saves++ > 0) return answer(channel, ...args) as unknown;
+      await written;
+      disk.set(file, args[0] as Project);
+      return { ok: true, path: file };
+    });
+    return () => write();
+  }
+
+  it("waits for a save of that file that is still running after Don't save", async () => {
+    const a = newProject('a');
+    disk.set(A, a);
+    state().load(a, A);
+    rename('a2');
+    const write = holdWrite(A);
+    const saving = save(false);
+    await settle();
+    rename('a3');
+    answerUnsaved('discard');
+    const opening = openProject(A);
+    await settle();
+    expect(state().project!.name).toBe('a3');
+    write();
+    await Promise.all([saving, opening]);
+    expect(state().project!.name).toBe('a2');
+    expect(isDirty(state())).toBe(false);
+  });
+
+  it('waits for a Save As over that file, picked after it was read', async () => {
+    disk.set(B, newProject('b'));
+    state().load(newProject('a'), A);
+    rename('a2');
+    const arrive = holdFirstRead();
+    const opening = openProject(B);
+    await settle();
+    const write = holdWrite(B);
+    const saving = save(true);
+    await settle();
+    answerUnsaved('discard');
+    arrive();
+    await settle();
+    expect(state().filePath).toBe(A);
+    write();
+    await Promise.all([saving, opening]);
+    expect(state()).toMatchObject({ filePath: B, project: { name: 'a2' } });
+    expect(isDirty(state())).toBe(false);
+  });
+
+  it('reads the file once more when it is saved again during the second read', async () => {
+    const a = newProject('a');
+    disk.set(A, a);
+    state().load(a, A);
+    rename('a2');
+    const write = holdWrite(A);
+    const saving = save(false);
+    await settle();
+    rename('a3');
+    answerUnsaved('discard');
+    const answer = invoke.getMockImplementation()!;
+    let reads = 0;
+    let again: Promise<boolean> | undefined;
+    invoke.mockImplementation(async (channel: string, ...args: unknown[]) => {
+      const result = (await answer(channel, ...args)) as unknown;
+      // Ctrl+S while the second read is on its way back.
+      if (channel === 'project:open' && ++reads === 2) again = save(false);
+      return result;
+    });
+    const opening = openProject(A);
+    await settle();
+    write();
+    await Promise.all([saving, opening]);
+    expect(await again).toBe(true);
+    expect(disk.get(A)!.name).toBe('a3');
+    expect(state().project!.name).toBe('a3');
+    expect(isDirty(state())).toBe(false);
+  });
+
+  it('keeps a correction still being typed when the file has been read again', async () => {
+    const a = newProject('a');
+    disk.set(A, a);
+    state().load(a, A);
+    rename('a2');
+    const write = holdWrite(A);
+    const saving = save(false);
+    await settle();
+    rename('a3');
+    answerUnsaved('discard');
+    const answer = invoke.getMockImplementation()!;
+    let reads = 0;
+    invoke.mockImplementation(async (channel: string, ...args: unknown[]) => {
+      if (channel === 'project:open' && ++reads === 2) doc.activeElement = new HTMLElement(() => rename('typed'));
+      return answer(channel, ...args) as unknown;
+    });
+    const opening = openProject(A);
+    await settle();
+    write();
+    await Promise.all([saving, opening]);
+    expect(state().project!.name).toBe('typed');
+    expect(isDirty(state())).toBe(true);
+  });
+
+  it.each(['open', 'close'])('gives way to a newer command that was done while the file was being read (%s)', async (newer) => {
+    disk.set(A, newProject('a'));
+    disk.set(B, newProject('b'));
+    state().load(disk.get(A)!, A);
+    rename('a2');
+    const arrive = holdFirstRead();
+    const opening = openProject(A);
+    await settle();
+    answerUnsaved('discard');
+    await (newer === 'open' ? openProject(B) : closeProject());
+    arrive();
+    await opening;
+    expect(state().filePath).toBe(newer === 'open' ? B : null);
+  });
+
+  it("doesn't take the place of a newer command's question", async () => {
+    disk.set(A, newProject('a'));
+    disk.set(B, newProject('b'));
+    state().load(disk.get(A)!, A);
+    rename('a2');
+    const arrive = holdFirstRead();
+    const opening = openProject(A);
+    await settle();
+    const newer = openProject(B);
+    await settle();
+    const question = promptStore.getState().unsaved!;
+    arrive();
+    await opening;
+    expect(promptStore.getState().unsaved).toBe(question);
+    question.answer('discard');
+    await newer;
+    expect(state().filePath).toBe(B);
+  });
+
+  it('cancels a question when another command asks its own', async () => {
+    disk.set(B, newProject('b'));
+    state().load(newProject('a'), A);
+    rename('a2');
+    const closing = closeProject();
+    await settle();
+    const opening = openProject(B);
+    await settle();
+    await closing;
+    expect(state().filePath).toBe(A);
+    promptStore.getState().unsaved!.answer('discard');
+    await opening;
+    expect(state().filePath).toBe(B);
+  });
+
+  it("doesn't wait for a save of another file", async () => {
+    disk.set(B, newProject('b'));
+    state().load(newProject('a'), A);
+    rename('a2');
+    const finish = holdNextCall();
+    const saving = save(false);
+    await settle();
+    answerUnsaved('discard');
+    await openProject(B);
+    expect(state().project!.name).toBe('b');
+    finish({ ok: true, path: A });
+    await saving;
+    expect(state().filePath).toBe(B);
   });
 
   it('loads the file as it is when the changes are dropped', async () => {

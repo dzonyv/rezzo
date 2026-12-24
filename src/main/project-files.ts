@@ -99,8 +99,13 @@ export async function chooseWhereToSave(win: BrowserWindow, suggestedName: strin
   return filePath;
 }
 
+/** Projects being written now, by file. */
+const saving = new Map<string, Promise<unknown>>();
+
 export async function openProject(file: string): Promise<OpenResult> {
   if (!(await isGranted(file))) throw new Error('Not a project file the user chose');
+  // Being saved, it's about to change, and what's there now would be shown as what's saved.
+  for (let write; (write = saving.get(fileKey(file))); ) await write.catch(() => undefined);
   let text: string;
   try {
     text = await readFile(file, 'utf8');
@@ -120,6 +125,17 @@ export async function openProject(file: string): Promise<OpenResult> {
 }
 
 export async function saveProject(project: unknown, file: string, previous: string | null = file): Promise<SaveResult> {
+  const key = fileKey(file);
+  const work = writeProject(project, file, previous);
+  saving.set(key, work);
+  try {
+    return await work;
+  } finally {
+    if (saving.get(key) === work) saving.delete(key);
+  }
+}
+
+async function writeProject(project: unknown, file: string, previous: string | null): Promise<SaveResult> {
   if (path.extname(file).toLowerCase() !== `.${PROJECT_EXTENSION}`) {
     return { ok: false, error: 'write-failed', detail: `not a .${PROJECT_EXTENSION} file` };
   }

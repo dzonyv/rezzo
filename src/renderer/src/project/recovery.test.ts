@@ -315,6 +315,25 @@ describe('recovery copies', () => {
     stop();
   });
 
+  it("removes a copy a save may have missed, also when it couldn't be written again", async () => {
+    let open: Project | null = newProject('a2');
+    const project = open;
+    let end = () => {};
+    const write = vi.fn(() => Promise.reject(new Error('ENOSPC')));
+    write.mockImplementationOnce((() => new Promise<void>((resolve) => (end = resolve))) as never);
+    const { discard, saved, check, stop } = start(() => open, write);
+    check();
+    saved({ project, filePath: null });
+    end();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(write).toHaveBeenCalledTimes(2);
+    expect(discard).not.toHaveBeenCalled();
+    open = null;
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(discard).toHaveBeenCalledWith(project.id, null);
+    stop();
+  });
+
   it('removes a copy that was still being written when the project was saved', async () => {
     const project = newProject('a');
     let open: Project | null = project;
