@@ -31,6 +31,9 @@ describe('redactPaths', () => {
     ["open '\\\\?\\UNC\\nas01\\Tajni\\ep.mov'", "open '[path].mov'"],
     ["open '\\\\?\\C:\\Tajni gost\\ep.mov'", "open '[path].mov'"],
     ['//nas01/Tajni/ep.mov: Permission denied', '[path].mov: Permission denied'],
+    // Windows takes either slash, also mixed.
+    ['\\\\nas01/Tajni/Gost.mp4: gone', '[path].mp4: gone'],
+    ['//nas01\\Tajni\\Gost.mp4: gone', '[path].mp4: gone'],
     // WebDAV as Windows writes it, and a volume without a letter.
     ['\\\\files.gost.example@SSL\\DavWWWRoot\\Klijent\\Interview.mp4: gone', '[path].mp4: gone'],
     ["open '\\\\files.gost.example@SSL@8443\\DavWWWRoot\\Klijent\\Interview.mp4'", "open '[path].mp4'"],
@@ -43,6 +46,9 @@ describe('redactPaths', () => {
     ['load file://nas01/Tajni/x.mp4', 'load file:[path].mp4'],
     ['GET rezzo-media://file/?path=C%3A%5CTajni%20gost%5C%C5%A0e%C4%87er.mp4 404 (index.js:3)', 'GET rezzo-media://file/?path=[path].mp4 404 (index.js:3)'],
     ['GET rezzo-media://file/?path=%5C%5Cnas01%5CTajni%5Cx.mp4 404', 'GET rezzo-media://file/?path=[path].mp4 404'],
+    ['GET rezzo-media://file/?path=%2F%2Fnas01%2FTajni%2FGost.mp4 404', 'GET rezzo-media://file/?path=[path].mp4 404'],
+    ['GET rezzo-media://file/?path=%5C%5Cnas01%2FTajni%2FGost.mp4 404', 'GET rezzo-media://file/?path=[path].mp4 404'],
+    ['load file%3A%2F%2Fnas01%2FTajni%2FGost.mp4', 'load file%3A[path].mp4'],
     // Text inside JSON: doubled backslashes, an escaped line break right before the drive.
     ['{"path":"C:\\\\Tajni gost\\\\x.png","line":"a\\nC:\\\\Tajni\\\\y.png"}', '{"path":"[path].png","line":"a\\n[path].png"}'],
   ])('%s', (text, expected) => {
@@ -61,6 +67,7 @@ describe('redactPaths', () => {
     'at node:internal/fs/promises:633:25',
     'left 0a1b2c.mp4 for the next clean-up: EBUSY',
     'speed=1.2x // done',
+    'GET https://example.com/?next=https%3A%2F%2Fexample.com%2Fa 404',
   ])('leaves alone: %s', (text) => expect(redactPaths(text)).toBe(text));
 
   describe("the app's own files", () => {
@@ -94,5 +101,15 @@ describe('redactPaths', () => {
     expect(redactPaths(line.repeat(15_000))).not.toMatch(LEAKS);
     expect(redactPaths('\\'.repeat(50_000) + 'a:'.repeat(50_000))).toBeTruthy();
     expect(performance.now() - started).toBeLessThan(2000);
+  });
+
+  it.each([
+    ['dots inside a name', `C:\\${'.'.repeat(40_000)}end`],
+    ['spaces inside a name', `C:\\${' '.repeat(40_000)}end`],
+    ['quotes before a folder', `'C:\\${"'a".repeat(20_000)}\\x`],
+  ])('is quick with a message full of %s', (_, text) => {
+    const started = performance.now();
+    expect(redactPaths(text)).toMatch(/^'?\[path\]$/);
+    expect(performance.now() - started).toBeLessThan(300);
   });
 });

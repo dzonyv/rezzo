@@ -22,11 +22,11 @@ const DRIVE = String.raw`(?:(?<!\\)\\{2,}[?.]\\+)?(?:(?<![\p{L}\p{N}])|(?<=\\[nr
 /** A server's name. Not only letters and digits: Windows writes WebDAV as \\server@SSL@port\DavWWWRoot. */
 const SERVER = String.raw`[^\s\\/<>:"|?*]+`;
 /** A network share: \\server\share, also as \\?\UNC\server\share; and \\?\Volume{…}\, a drive without a letter. */
-const SHARE = String.raw`(?<!\\)\\{2,}(?:\?\\+|\.\\+UNC\\+)?${SERVER}\\+(?=[^\s\\])`;
-/** The same with forward slashes, and file://server/share. The lookbehind leaves https:// alone. */
-const SHARE_URL = String.raw`(?:(?<=file:)/{2,}|(?<![\p{L}\p{N}:/\\])//)${SERVER}/(?=[^\s/])`;
-/** A whole path encoded into a URL, as in rezzo-media://file/?path=C%3A%5C… */
-const ENCODED = String.raw`(?:(?<![\p{L}\p{N}])[a-z]%3A|%5C%5C)[^\s"<>:&]*`;
+const SHARE = String.raw`(?<!\\)\\{2,}(?:\?\\+|\.\\+UNC\\+)?${SERVER}[\\/]+(?=[^\s\\/])`;
+/** The same starting with forward slashes, and file://server/share. The lookbehind leaves https:// alone. */
+const SHARE_URL = String.raw`(?:(?<=file:)/{2,}${SERVER}/|(?<![\p{L}\p{N}:/\\])//${SERVER}[\\/]+)(?=[^\s\\/])`;
+/** A whole path encoded into a URL, as in rezzo-media://file/?path=C%3A%5C… The slashes of an encoded https:// aren't a share's. */
+const ENCODED = String.raw`(?:(?<![\p{L}\p{N}])[a-z]%3A|%5C%5C|(?:(?<!%3A)|(?<=file%3A))%2F%2F)[^\s"<>:&]*`;
 /**
  * Where another path begins. A share only counts after a space or
  * punctuation: inside a path, doubled backslashes are just the separator.
@@ -64,7 +64,10 @@ function pathLength(found: string, before: string, cut: boolean): number {
       if (at === 0) break;
     }
   }
-  return found.replace(/[\s'`()[\]{},.;…]+$/u, '').length;
+  // Step by step from the end: a regex with $ tries again from every dot of a long row of them.
+  let end = found.length;
+  while (end > 0 && /[\s'`()[\]{},.;…]/.test(found[end - 1]!)) end--;
+  return end;
 }
 
 /** `text` without local paths; `appFolders` are the app's own, whose files keep their place in it. */

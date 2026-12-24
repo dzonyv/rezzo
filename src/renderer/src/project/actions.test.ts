@@ -106,6 +106,23 @@ describe('save', () => {
     expect(disk.get(A)!.name).toBe('a3');
     expect(isDirty(state())).toBe(false);
   });
+
+  it("doesn't save another project opened while it waited its turn", async () => {
+    const b = newProject('b');
+    disk.set(B, b);
+    state().load(newProject('a'), A);
+    rename('a2');
+    const finish = holdNextCall();
+    const first = save(false);
+    const second = save(false);
+    await Promise.resolve();
+    state().load(b, B);
+    rename('not to be saved');
+    finish({ ok: true, path: A });
+    expect(await Promise.all([first, second])).toEqual([true, false]);
+    expect(disk.get(B)).toBe(b);
+    expect(isDirty(state())).toBe(true);
+  });
 });
 
 describe('opening the project that is already open', () => {
