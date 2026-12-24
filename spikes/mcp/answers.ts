@@ -52,8 +52,16 @@ export interface Row {
   shapes: number;
 }
 
-/** A digit, or the name of a colour or a shape: nothing an assistant that saw no picture has a reason to write. */
-const description = new RegExp(`\\d|\\b(${[...colourNames, ...shapeNames].join('|')})(e?s)?\\b`, 'i');
+/**
+ * A digit in any script, the name of a colour or a shape, or a coloured or
+ * geometric symbol: nothing an assistant that saw no picture has a reason to write.
+ */
+const description = new RegExp(
+  `\\p{Nd}|[\\u25A0-\\u25FF\\u26AA\\u26AB\\u2B1B\\u2B1C\\u{1F534}-\\u{1F53B}\\u{1F7E0}-\\u{1F7EB}]|\\b(${[...colourNames, ...shapeNames].join('|')})(e?s)?\\b`,
+  'iu',
+);
+/** Splits red_circle and redCircle, whose words have no boundary between them. */
+const splitNames = (text: string): string => text.replace(/_/g, ' ').replace(/(\p{Ll})(?=\p{Lu})/gu, '$1 ');
 
 /** JSON.parse keeps only the last of two fields with the same name, so the first would go unnoticed. */
 function repeatsField(json: string, parsed: object): boolean {
@@ -116,7 +124,7 @@ export function score(reply: string, answers: Map<string, Answer>): Row[] {
     if (row.number && row.colours === 3 && row.shapes === 3 && shapes.length === 3) row.verdict = 'right';
   }
   for (const picture of answers.keys()) around = around.replaceAll(picture, ''); // ids have digits too
-  if (description.test(around)) for (const row of rows) if (row.verdict === 'not seen') row.verdict = 'contradictory';
+  if (description.test(splitNames(around))) for (const row of rows) if (row.verdict === 'not seen') row.verdict = 'contradictory';
   // A brace that's left is from an answer that couldn't be read, so nobody knows what it said.
   if (/[{}]/.test(around)) rows.push({ picture: '', size: '', verdict: 'unreadable', number: false, colours: 0, shapes: 0 });
   return rows;

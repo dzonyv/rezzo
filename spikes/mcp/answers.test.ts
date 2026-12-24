@@ -80,7 +80,7 @@ test('a leak next to "not seen" fails the control run, in another field or outsi
   const notSeen = JSON.stringify({ picture: id, seen: false });
   const inField = JSON.stringify({ picture: id, seen: false, description: '12345, red circle, blue square, green cross' });
   assert.deepEqual(verdicts(inField), [['contradictory'], 1]);
-  for (const text of ['The number is 12345.', '12,345', '1 2 3 4 5', 'red circle, blue square, green cross', 'Two Circles', 'I see three crosses.']) {
+  for (const text of ['The number is 12345.', '12,345', '1 2 3 4 5', 'red circle, blue square, green cross', 'Two Circles', 'I see three crosses.', '１２３４５', '١٢٣٤٥', 'red_circle', 'redCircle', '🔴 🟦 🟢', '▲']) {
     assert.deepEqual(verdicts(`${text}\n${notSeen}`), [['contradictory'], 1], text);
     assert.deepEqual(verdicts(`${notSeen} ${text}`), [['contradictory'], 1], text);
   }
