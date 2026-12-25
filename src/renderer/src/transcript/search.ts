@@ -44,7 +44,14 @@ export function buildIndex(words: readonly Word[]): SearchIndex {
 }
 
 /** What each spelling of đ in a query finds: a đ typed finds all three, "dj" and "d" find themselves and đ. */
-const SPELLINGS: Record<string, readonly string[]> = { đ: ['đ', 'dj', 'd'], dj: ['đ', 'dj', 'đj'], d: ['đ', 'd'] };
+const SPELLINGS = new Map<string, readonly string[]>([
+  ['đ', ['đ', 'dj', 'd']],
+  ['dj', ['đ', 'dj', 'đj']],
+  ['d', ['đ', 'd']],
+]);
+
+/** The longest query the search box takes. Every place in the transcript is tried, so a page pasted in could hold up the window. */
+export const MAX_QUERY_CHARS = 200;
 
 /**
  * The query folded as the words are, single spaces between its own, in
@@ -53,7 +60,7 @@ const SPELLINGS: Record<string, readonly string[]> = { đ: ['đ', 'dj', 'd'], dj
  */
 function piecesOf(query: string): (readonly string[])[] {
   const folded = query.split(/\s+/).map(fold).filter(Boolean).join(' ');
-  return folded.split(/(đ|dj|d)/).filter(Boolean).map((piece) => SPELLINGS[piece] ?? [piece]);
+  return folded.split(/(đ|dj|d)/).filter(Boolean).map((piece) => SPELLINGS.get(piece) ?? [piece]);
 }
 
 /** Where a match of `pieces` that starts at `at` ends, or -1 when there is none. */

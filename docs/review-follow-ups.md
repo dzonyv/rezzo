@@ -116,8 +116,8 @@ the signature in the release workflow.
 ### 15. A previous FFmpeg build can win directory selection
 
 **Addressed:** the app, the tests and the installer take the build named in
-`tools.json`. An older one stays on disk until someone deletes it, but nothing
-uses it.
+`tools.json`. An older one stays on disk until someone deletes it, but none of
+them use it.
 
 The local vendor directory and unpacked app contained builds `-36` and
 `-39`. The first directory returned was `-36`, while the manifest pins `-39`.

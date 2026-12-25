@@ -62,10 +62,15 @@ describe('search', () => {
     expect(search(ix, 'da', 2)).toHaveLength(2);
   });
 
-  it('copes with a whole page pasted into the box', () => {
-    const page = 'Đorđe Đurić je dobar dan '.repeat(3000);
-    expect(search(index, page)).toEqual([]);
-    expect(search(buildIndex(words(page.trim())), page)).toEqual([{ first: 0, last: 14_999 }]);
+  it('copes with a long passage pasted into the box', () => {
+    const passage = 'Đorđe Đurić je dobar dan '.repeat(100);
+    expect(search(index, passage)).toEqual([]);
+    expect(search(buildIndex(words(passage.trim())), passage)).toEqual([{ first: 0, last: 499 }]);
+  });
+
+  it('takes a word that JavaScript has a use for as any other', () => {
+    for (const q of ['constructor', 'toString', '__proto__', 'valueOf!']) expect(search(index, q), q).toEqual([]);
+    expect(search(buildIndex(words('reč constructor reč')), 'Constructor')).toEqual([{ first: 1, last: 1 }]);
   });
 
   it('matches phrases across punctuation', () => {

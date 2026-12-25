@@ -21,7 +21,7 @@ import { confirmWord, editWord, joinWords } from '../project/transcript.ts';
 import { isTypingTarget } from '../ui/focus.ts';
 import { acceptOffer, offerRule, openReplacements, useReplacements } from '../ui/replacements.ts';
 import { hitsStore } from './hits.ts';
-import { buildIndex, search, type Match } from './search.ts';
+import { buildIndex, MAX_QUERY_CHARS, search, type Match } from './search.ts';
 import { clearSelection, enterWord, pressWord, release, selectedRange, selectionStore, useSelection } from './selection.ts';
 import { startEditing, stopEditing, useEditing, type Finish } from './editing.ts';
 import { listeningStore, playAround, seekPaused, useListening } from './listening.ts';
@@ -224,6 +224,7 @@ export function TranscriptView({ transcript, source }: { transcript: Transcript;
           <input
             ref={searchBox}
             type="search"
+            maxLength={MAX_QUERY_CHARS}
             aria-label={t('transcript.search')}
             placeholder={t('transcript.search')}
             value={query}
