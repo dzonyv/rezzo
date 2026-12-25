@@ -60,7 +60,7 @@ Built in three parts: 4a (clip analysis: voices, camera cuts, people), 4b (who t
 - Fixes from the audit of 2026-11-08, before the first release (details below). ✓ Some smaller items are still open, listed below under "Also from the audit".
 - Thumbnails: a cover picture for each clip, with a title, effects and the speaker cut out in front (details below). ✓
 - Working from an AI assistant through MCP, if a trial shows it helps (details below).
-- AI suggestions for interesting moments (details below).
+- AI suggestions for interesting moments (details below). ✓
 - macOS and Linux.
 
 ## Suggested clips
@@ -140,8 +140,8 @@ Finding pauses and auto framing work only on the open clip today. Auto framing i
 
 ### Order
 
-1. The picture check.
-2. Items 6–9 and 13 in [docs/review-follow-ups.md](docs/review-follow-ups.md): the transcript and undo bugs an assistant would run into, and full paths in the log.
+1. The picture check. ✓
+2. Items 6–9 and 13 in [docs/review-follow-ups.md](docs/review-follow-ups.md): the transcript and undo bugs an assistant would run into, and full paths in the log. ✓
 3. The trial. **This is where it's decided whether the rest happens.**
 4. The bridge, permissions and reading: the project, the clips, search, and the transcript in parts, as numbered sentences, with times, or word by word.
 5. Making several clips at once, proposals, corrections, trimming, the copy before the first change.

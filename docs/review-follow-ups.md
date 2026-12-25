@@ -1,8 +1,8 @@
 # Rezzo 0.1.1 review follow-ups
 
 Reviewed on 2026-12-12 against `e7a6812`. The numbers match the original review.
-Items 1–5 were addressed first and are no longer listed. Items 6–9 and 13 are
-addressed too, and marked so below. Items 10–12 and 14–16 remain open. Use synthetic media and temporary profiles for reproductions.
+Items 1–5 were addressed first and are no longer listed. The rest are addressed
+too, and marked so below, except item 14, which waits for a certificate. Use synthetic media and temporary profiles for reproductions.
 
 ## Transcript and project behavior
 
@@ -55,6 +55,8 @@ check undo, redo and a new edit after undo.
 
 ### 10. Mixed spellings of đ miss search results
 
+**Addressed:** each đ, dj and d in the query is matched on its own.
+
 For “Đorđe Đurić”, both `djordje djuric` and `dorde duric` match.
 `djordje duric` and `dorde djuric` do not. Let each occurrence accept either
 spelling and check that the results still point at the right words.
@@ -62,6 +64,9 @@ spelling and check that the results still point at the right words.
 `src/renderer/src/transcript/search.ts` · `fold`, `search`
 
 ### 11. Damaged older projects fail during migration
+
+**Addressed:** a migration leaves data it can't read as it is, and the schema
+rejects it. A test damages every field of a project in older formats.
 
 A format 2 transcript segment missing its words array raises a TypeError
 before schema validation. Validate the data a migration consumes and return
@@ -72,6 +77,9 @@ the usual invalid-project message. Keep valid older projects readable.
 ## Interface
 
 ### 12. Search input collapses at the minimum window size
+
+**Addressed:** beside an open clip the search has a row to itself, with its
+buttons under it.
 
 At 1000 × 640 in the English clip editor, open Text and search for `djoko`
 in a transcript with two matches. The counter appears and the input width
@@ -107,6 +115,10 @@ the signature in the release workflow.
 
 ### 15. A previous FFmpeg build can win directory selection
 
+**Addressed:** the app, the tests and the installer take the build named in
+`tools.json`. An older one stays on disk until someone deletes it, but nothing
+uses it.
+
 The local vendor directory and unpacked app contained builds `-36` and
 `-39`. The first directory returned was `-36`, while the manifest pins `-39`.
 Select and package only the pinned build. Test upgrading an existing vendor
@@ -115,6 +127,10 @@ directory as well as a clean install.
 `tools.json`, `src/main/paths.ts`, `src/node/tools/download.ts`, `electron-builder.yml`
 
 ### 16. Incomplete local dependency installation
+
+**Addressed:** a fresh `npm ci` brought it back, with no version changed. Types,
+tests and the build pass there. Lint also read the worktrees in `.claude/`, so
+it now skips that folder.
 
 The original checkout lacked `electron-updater@6.8.11` even though both
 manifests specify it. TypeScript reported TS2307 and the build stopped.

@@ -1,7 +1,8 @@
 /** Where the app keeps things on disk. */
 import { app } from 'electron';
-import { readdirSync } from 'node:fs';
+import { existsSync } from 'node:fs';
 import path from 'node:path';
+import { ffmpegBuild } from '../node/tools/manifest.ts';
 
 /**
  * Large, machine-local data: downloaded tools and models, the cache.
@@ -27,15 +28,9 @@ export function bundledToolDir(id: string): string {
   return path.join(root, id);
 }
 
-/** FFmpeg's bin folder. The zip unpacks into one folder named after the build. */
+/** The bin folder of the FFmpeg build pinned in tools.json, whatever other builds are next to it. */
 export function ffmpegBinDir(): string {
-  const root = bundledToolDir('ffmpeg');
-  let build: string | undefined;
-  try {
-    build = readdirSync(root, { withFileTypes: true }).find((d) => d.isDirectory())?.name;
-  } catch {
-    // reported below
-  }
-  if (!build) throw new Error(`FFmpeg not found in ${root}. Run \`npm run fetch-tools\`.`);
-  return path.join(root, build, 'bin');
+  const dir = path.join(bundledToolDir('ffmpeg'), ffmpegBuild(), 'bin');
+  if (!existsSync(dir)) throw new Error(`FFmpeg not found in ${dir}. Run \`npm run fetch-tools\`.`);
+  return dir;
 }

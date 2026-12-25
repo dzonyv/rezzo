@@ -1634,6 +1634,19 @@ button.icon {
   overflow: hidden;
 }
 
+/* The drawer is too narrow for the search and its buttons side by side: the counter would take all of the box. */
+.workspace.with-clip > .transcript .transcript-search {
+  flex-wrap: wrap;
+}
+
+.workspace.with-clip > .transcript .search-box {
+  flex-basis: 100%;
+}
+
+.workspace.with-clip > .transcript .transcript-search > button:last-child {
+  margin-left: auto;
+}
+
 /* Full timeline: the picture in a narrow column, the timeline beside it. */
 .workspace.with-clip:has(> .clip-editor.dock-full) {
   grid-template-columns: 300px minmax(0, 1fr);

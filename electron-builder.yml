@@ -11,14 +11,15 @@ files:
   - package.json
 npmRebuild: false
 extraResources:
-  # FFmpeg goes where src/main/paths.ts looks for it: resources/tools/ffmpeg/<build>/bin.
+  # FFmpeg goes where src/main/paths.ts looks for it: resources/tools/ffmpeg/<build>/bin. The build
+  # is named, so an older one left in vendor/ stays out; a test checks it's the one in tools.json.
   - from: vendor/tools/ffmpeg
     to: tools/ffmpeg
     filter:
-      - '*/bin/*.exe'
-      - '*/bin/*.dll'
+      - ffmpeg-n9.0.2-39-g7adfbe40dc-win64-gpl-shared-9.0/bin/*.exe
+      - ffmpeg-n9.0.2-39-g7adfbe40dc-win64-gpl-shared-9.0/bin/*.dll
       - '!*/bin/ffplay.exe'
-      - '*/LICENSE.txt'
+      - ffmpeg-n9.0.2-39-g7adfbe40dc-win64-gpl-shared-9.0/LICENSE.txt
   # sherpa-onnx's Node addon and its DLLs, loaded by the media worker (src/main/voices.ts).
   - from: vendor/tools/sherpa-onnx/package
     to: tools/sherpa-onnx/package

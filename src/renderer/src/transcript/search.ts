@@ -11,66 +11,76 @@ export interface Match {
   last: number;
 }
 
-/** Lowercase, no diacritics, letters and digits only; đ becomes `dj` (variant 0) or `d` (variant 1). */
-export function fold(text: string, variant: 0 | 1 = 0): string {
+/** Lowercase, no diacritics, letters and digits only. đ stays: whether it's "dj" or "d" is up to the search. */
+export function fold(text: string): string {
   return text
     .toLowerCase()
-    .replace(/đ/g, variant === 0 ? 'dj' : 'd')
     .normalize('NFD')
     .replace(/\p{M}/gu, '')
     .replace(/[^\p{L}\p{N}]+/gu, '');
 }
 
-interface Folded {
+export interface SearchIndex {
   /** All words folded and joined with single spaces. */
   text: string;
   /** For each character of `text`, the word it belongs to. */
   wordOf: Int32Array;
 }
 
-export interface SearchIndex {
-  variants: [Folded, Folded];
-}
-
 export function buildIndex(words: readonly Word[]): SearchIndex {
-  const build = (variant: 0 | 1): Folded => {
-    const parts: string[] = [];
-    const owners: number[] = [];
-    words.forEach((w, i) => {
-      const f = fold(w.text, variant);
-      if (!f) return;
-      if (parts.length > 0) {
-        parts.push(' ');
-        owners.push(i);
-      }
-      parts.push(f);
-      for (let k = 0; k < f.length; k++) owners.push(i);
-    });
-    return { text: parts.join(''), wordOf: Int32Array.from(owners) };
-  };
-  return { variants: [build(0), build(1)] };
+  const parts: string[] = [];
+  const owners: number[] = [];
+  words.forEach((w, i) => {
+    const f = fold(w.text);
+    if (!f) return;
+    if (parts.length > 0) {
+      parts.push(' ');
+      owners.push(i);
+    }
+    parts.push(f);
+    for (let k = 0; k < f.length; k++) owners.push(i);
+  });
+  return { text: parts.join(''), wordOf: Int32Array.from(owners) };
 }
 
-/** Normalizes a query the same way, keeping single spaces between its words. */
-function foldQuery(query: string, variant: 0 | 1): string {
-  return query
-    .split(/\s+/)
-    .map((part) => fold(part, variant))
-    .filter(Boolean)
-    .join(' ');
+/** What each spelling of đ in a query finds: a đ typed finds all three, "dj" and "d" find themselves and đ. */
+const SPELLINGS: Record<string, readonly string[]> = { đ: ['đ', 'dj', 'd'], dj: ['đ', 'dj', 'đj'], d: ['đ', 'd'] };
+
+/**
+ * The query folded as the words are, single spaces between its own, in
+ * pieces: each đ, dj and d with all it may be written as, so one doesn't
+ * decide for the next, and the text between them as it is.
+ */
+function piecesOf(query: string): (readonly string[])[] {
+  const folded = query.split(/\s+/).map(fold).filter(Boolean).join(' ');
+  return folded.split(/(đ|dj|d)/).filter(Boolean).map((piece) => SPELLINGS[piece] ?? [piece]);
+}
+
+/** Where a match of `pieces` that starts at `at` ends, or -1 when there is none. */
+function matchEnd(text: string, at: number, pieces: (readonly string[])[]): number {
+  let ends = [at];
+  for (const spellings of pieces) {
+    const next: number[] = [];
+    for (const end of ends) {
+      for (const s of spellings) if (text.startsWith(s, end) && !next.includes(end + s.length)) next.push(end + s.length);
+    }
+    if (next.length === 0) return -1;
+    ends = next;
+  }
+  return Math.max(...ends);
 }
 
 /** Every place the query occurs, in transcript order. Matches may start or end inside a word. */
-export function search(index: SearchIndex, query: string, limit = 5000): Match[] {
-  const found = new Map<number, Match>();
-  for (const variant of [0, 1] as const) {
-    const q = foldQuery(query, variant);
-    if (!q) continue;
-    const { text, wordOf } = index.variants[variant];
-    for (let at = text.indexOf(q); at !== -1 && found.size < limit; at = text.indexOf(q, at + 1)) {
-      const first = wordOf[at]!;
-      if (!found.has(first)) found.set(first, { first, last: wordOf[at + q.length - 1]! });
-    }
+export function search({ text, wordOf }: SearchIndex, query: string, limit = 5000): Match[] {
+  const pieces = piecesOf(query);
+  if (pieces.length === 0) return [];
+  const found: Match[] = [];
+  for (let at = 0; at < text.length && found.length < limit; at++) {
+    const first = wordOf[at]!;
+    // One result for a word, however many times the query is in it.
+    if (found.at(-1)?.first === first) continue;
+    const end = matchEnd(text, at, pieces);
+    if (end !== -1) found.push({ first, last: wordOf[end - 1]! });
   }
-  return [...found.values()].sort((a, b) => a.first - b.first);
+  return found;
 }
