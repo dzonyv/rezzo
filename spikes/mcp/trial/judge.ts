@@ -106,11 +106,15 @@ await alone(names, async () => {
       ]);
     }
   };
-  try {
-    await Promise.all([cut(), cut(), cut()]);
-  } catch (e) {
-    await rm(dir, { recursive: true, force: true });
+  // After a failure the other two finish the clip they're on, so nothing still runs once the lock is gone.
+  const stop = (e: unknown) => {
+    queue.length = 0;
     throw e;
+  };
+  const failed = (await Promise.allSettled([1, 2, 3].map(() => cut().catch(stop)))).find((c) => c.status === 'rejected');
+  if (failed) {
+    await rm(dir, { recursive: true, force: true });
+    throw failed.reason;
   }
 
   const id = randomBytes(4).toString('hex');

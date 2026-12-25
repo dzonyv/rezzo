@@ -18,6 +18,7 @@ import { episodeVoicesSchema, heardVoices, piecesOf, VOICES_VERSION } from '../.
 import { fingerprint } from '../../../src/workers/media/fingerprint.ts';
 import { suggestDir, transcriptFile, type SpikeTranscript } from '../../suggest/common.ts';
 import { episodeDir, loadEpisode, saveEpisode, type Episode } from './episode.ts';
+import { alone } from './lock.ts';
 import { EPISODES } from './rules.ts';
 
 const { values, positionals } = parseArgs({
@@ -27,8 +28,6 @@ const { values, positionals } = parseArgs({
 const [name, projectFile] = positionals;
 if (!name || Boolean(projectFile) === Boolean(values.session)) throw new Error('usage: node mcp/trial/prepare.ts <name> <project.rezzo> | --session <id>');
 const dir = episodeDir(name);
-// A second go would change the material under runs that were already made.
-if (await access(path.join(dir, 'episode.json')).then(() => true, () => false)) throw new Error(`${dir} is there already`);
 
 type Material = Omit<Episode, 'name' | 'subject'>;
 
@@ -60,13 +59,17 @@ async function fromSession(id: string): Promise<Material> {
   };
 }
 
-const episode: Episode = { name, subject: values.subject ?? null, ...(projectFile ? await fromProject(projectFile) : await fromSession(values.session!)) };
-// One episode under two names would count twice.
-for (const other of (EPISODES as readonly string[]).includes(name) ? EPISODES : []) {
-  const same = await loadEpisode(other).then((e) => e.fingerprint === episode.fingerprint, () => false);
-  if (same) throw new Error(`That's the same video as "${other}"`);
-}
-// Whisper can end the last word a little after the file does.
-episode.words = episode.words.filter((w) => w.start < episode.seconds).map((w) => ({ ...w, end: Math.min(w.end, episode.seconds) }));
-await saveEpisode(episode);
-console.log(`${dir}: ${(episode.seconds / 60).toFixed(0)} min, ${episode.words.length} words, ${new Set(episode.words.map((w) => w.voice)).size} voices`);
+await alone([name], async () => {
+  // A second go would change the material under runs that were already made.
+  if (await access(path.join(dir, 'episode.json')).then(() => true, () => false)) throw new Error(`${dir} is there already`);
+  const episode: Episode = { name, subject: values.subject ?? null, ...(projectFile ? await fromProject(projectFile) : await fromSession(values.session!)) };
+  // One episode under two names would count twice.
+  for (const other of (EPISODES as readonly string[]).includes(name) ? EPISODES : []) {
+    const same = await loadEpisode(other).then((e) => e.fingerprint === episode.fingerprint, () => false);
+    if (same) throw new Error(`That's the same video as "${other}"`);
+  }
+  // Whisper can end the last word a little after the file does.
+  episode.words = episode.words.filter((w) => w.start < episode.seconds).map((w) => ({ ...w, end: Math.min(w.end, episode.seconds) }));
+  await saveEpisode(episode);
+  console.log(`${dir}: ${(episode.seconds / 60).toFixed(0)} min, ${episode.words.length} words, ${new Set(episode.words.map((w) => w.voice)).size} voices`);
+});
