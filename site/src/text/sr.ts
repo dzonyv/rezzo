@@ -291,9 +291,9 @@ export const sr = {
   },
 
   signing: {
-    title: 'Code signing policy | Rezzo',
+    title: 'Pravila potpisivanja koda | Rezzo',
     description: 'Kako se potpisuje Rezzo instalater, ko odobrava potpisivanje i šta program šalje na mrežu.',
-    h1: 'Code signing policy',
+    h1: 'Pravila potpisivanja koda',
     lead: 'Pravila po kojima se potpisuje Rezzo: šta se potpisuje, ko to odobrava i šta program šalje na mrežu.',
     status: 'Instalateri se potpisuju preko SignPath Foundation, po ovim pravilima:',
     statusUnsigned:
