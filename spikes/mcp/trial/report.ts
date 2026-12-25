@@ -24,10 +24,10 @@ for (const [clip, where] of Object.entries(key.clips)) {
 }
 
 const rows = key.runs.map((run) => {
-  const { seconds, onSubject, ...counts } = tally(run, verdicts);
+  const { seconds, onSubject, different, ...counts } = tally(run, verdicts);
   return {
     ...{ episode: run.episode, method: run.method, round: run.round, ...counts },
-    ...(key.task === 'subject' ? { onSubject } : {}),
+    ...(key.task === 'subject' ? { clips: run.picks.length, onSubject, different } : {}),
     ...{ 'waiting s': Math.round(run.ms / 1000), 'in all s': Math.round(seconds), tokens: run.tokens?.total ?? '', client: run.client ?? '', failed: run.failed ?? '' },
   };
 });

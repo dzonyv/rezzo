@@ -1,5 +1,11 @@
 import assert from 'node:assert/strict';
+import { execFile } from 'node:child_process';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
 import { test } from 'node:test';
+import { pathToFileURL } from 'node:url';
+import { promisify } from 'node:util';
 import type { Sentence } from '../../../src/shared/suggest.ts';
 import type { Event } from '../events.ts';
 import { checkClips, partsOf } from './assignment.ts';
@@ -89,14 +95,14 @@ function judged(runs: readonly Run[], good: Record<string, number>, seconds = 60
 test('clips making the same point count once, and a failed run has none', () => {
   const r = run('claude', 'a', 1);
   const verdicts = judged([r], { assistant: 5 });
-  assert.deepEqual({ ...tally(r, verdicts) }, { publishable: 5, asIs: 5, alone: 5, onSubject: 0, seconds: 30 + 60 + 300 });
+  assert.deepEqual({ ...tally(r, verdicts) }, { publishable: 5, asIs: 5, alone: 5, onSubject: 0, different: 5, seconds: 30 + 60 + 300 });
   for (const v of verdicts.values()) v.point = 1;
   assert.equal(tally(r, verdicts).publishable, 1);
   assert.equal(tally({ ...r, failed: 'over budget' }, verdicts).publishable, 0);
   assert.throws(() => tally(r, new Map()), /wasn't judged/);
 });
 
-const t = (publishable: number, seconds: number): Tally => ({ publishable, seconds, asIs: 0, alone: 0, onSubject: 0 });
+const t = (publishable: number, seconds: number): Tally => ({ publishable, seconds, asIs: 0, alone: 0, onSubject: 0, different: 0 });
 
 test('the two ways to win a round, at their edges', () => {
   const local = [t(2, 300), t(2, 300), t(2, 300)];
@@ -121,4 +127,22 @@ test('an assistant has to win the same way in both rounds, with no failed run', 
   assert.deepEqual(decide(noBaseline, verdicts, ['a', 'b', 'c'], 2).map((d) => d.passes), [null, null]);
   assert.deepEqual(decide(runs, judged(runs, { local: 4, assistant: 4 }), ['a', 'b', 'c'], 2).map((d) => d.passes), [null, null]);
   assert.throws(() => decide(runs.slice(1), verdicts, ['a', 'b', 'c'], 2), /hasn't run/);
+});
+
+test('the real episodes are worked on by one process at a time', async () => {
+  const dir = await mkdtemp(path.join(tmpdir(), 'rezzo-lock-'));
+  try {
+    const script = `import { alone } from ${JSON.stringify(pathToFileURL(path.join(import.meta.dirname, 'lock.ts')).href)};
+      const second = (names) => alone(names, async () => 'ran').catch((e) => e.message);
+      console.log(JSON.stringify([await alone(['a'], () => second(['b'])), await alone(['a'], () => second(['dry'])), await second(['a'])]));`;
+    const at = (text: string) => writeFile(path.join(dir, 'trial', 'running.lock'), text);
+    const ask = async () => JSON.parse((await promisify(execFile)(process.execPath, ['--input-type=module', '-e', script], { env: { ...process.env, REZZO_MCP: dir } })).stdout) as string[];
+    const free = await ask();
+    assert.match(free[0]!, /running already/);
+    assert.deepEqual(free.slice(1), ['ran', 'ran']);
+    await at('999999999'); // its process is gone
+    assert.equal((await ask())[2], 'ran');
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
 });

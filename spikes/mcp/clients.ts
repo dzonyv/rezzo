@@ -144,6 +144,6 @@ export async function runClient(job: Job): Promise<Ran> {
     });
     return { output, events, ended, ms: performance.now() - started };
   } finally {
-    await rm(cwd, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+    await rm(cwd, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }).catch(() => {}); // it's empty; not worth losing a run over
   }
 }

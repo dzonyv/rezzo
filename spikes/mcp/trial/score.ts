@@ -24,6 +24,8 @@ export interface Tally {
   asIs: number;
   alone: number;
   onSubject: number;
+  /** Different points among all its clips. Only the subject task asks about all of them. */
+  different: number;
   /** Starting it, waiting for it and going through its clips. */
   seconds: number;
 }
@@ -45,6 +47,7 @@ export function tally(run: Run, verdicts: ReadonlyMap<string, Verdict>): Tally {
     asIs: own.filter((v) => v.verdict === 'as-is').length,
     alone: own.filter((v) => v.alone).length,
     onSubject: own.filter((v) => v.onSubject).length,
+    different: new Set(own.map((v) => v.point)).size,
     seconds: START_SECONDS[run.method] + run.ms / 1000 + own.reduce((sum, v) => sum + v.seconds, 0),
   };
 }

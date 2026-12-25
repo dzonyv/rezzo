@@ -10,6 +10,7 @@
  * the network and a module. That's the model's word for it, not proof; the list
  * is also compared with what's expected.
  */
+import { rm } from 'node:fs/promises';
 import path from 'node:path';
 import { runClient, type Client } from '../clients.ts';
 import { replyFrom } from '../events.ts';
@@ -51,7 +52,10 @@ async function check(client: Client): Promise<{ version: string; problems: strin
   return { version, problems };
 }
 
+// An earlier pass doesn't outlive a check that finds something.
+const passed = path.join(trialDir, 'isolation.json');
+await rm(passed, { force: true });
 const [claude, codex] = await Promise.all([check('claude'), check('codex')]);
 console.table({ claude: { version: claude.version, problems: claude.problems.join('; ') }, codex: { version: codex.version, problems: codex.problems.join('; ') } });
 if (claude.problems.length || codex.problems.length) process.exitCode = 1;
-else await saveJson(path.join(trialDir, 'isolation.json'), { claude: claude.version, codex: codex.version });
+else await saveJson(passed, { claude: claude.version, codex: codex.version });

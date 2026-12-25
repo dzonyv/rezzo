@@ -44,7 +44,7 @@ const store = `rezzo-trial-${data.id}`;
 const state = JSON.parse(localStorage.getItem(store) ?? 'null') ?? { at: 0, answers: {} };
 const save = () => localStorage.setItem(store, JSON.stringify(state));
 const video = $('video');
-let item, answer, resting = false, ready = false, last = performance.now();
+let item, answer, resting = !document.hasFocus(), ready = false, last = performance.now();
 
 function show() {
   if (state.at >= data.items.length) return showPoints();
@@ -54,11 +54,11 @@ function show() {
   video.past = false;
   video.src = item.file;
   video.onloadedmetadata = () => {
-    ready = video.duration >= item.to - 0.3;
     video.currentTime = answer.from;
     if (!resting) video.play().catch(() => {});
-    draw();
   };
+  video.oncanplay = () => { ready = video.duration >= item.to - 0.3; draw(); };
+  video.onerror = () => { ready = false; draw(); };
   draw();
 }
 function draw() {
@@ -96,11 +96,13 @@ function tick() {
   }
 }
 /** Leaving the window is a break too, and it takes a key press to go on. */
-document.addEventListener('visibilitychange', () => {
-  if (!document.hidden || resting || state.at >= data.items.length) return;
+const leave = () => {
+  if (resting || state.at >= data.items.length) return;
   act.pause();
   draw();
-});
+};
+document.addEventListener('visibilitychange', () => document.hidden && leave());
+window.addEventListener('blur', leave);
 setInterval(tick, 40);
 setInterval(save, 2000);
 
@@ -144,7 +146,8 @@ function showPoints() {
   $('clip').hidden = true;
   $('points').hidden = false;
   video.removeAttribute('src');
-  const good = data.items.filter((i) => state.answers[i.id].verdict !== 'no');
+  // For a subject, how much an assistant repeats itself is counted over all its clips.
+  const good = data.items.filter((i) => i.subject || state.answers[i.id].verdict !== 'no');
   for (const group of new Set(good.map((i) => i.group))) {
     const list = document.createElement('ol');
     for (const i of good.filter((g) => g.group === group).sort((a, b) => a.near.localeCompare(b.near))) {

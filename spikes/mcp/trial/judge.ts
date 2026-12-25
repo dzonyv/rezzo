@@ -18,6 +18,7 @@ import { sameMoment } from '../../../src/shared/suggest.ts';
 import { fingerprint } from '../../../src/workers/media/fingerprint.ts';
 import { repoRoot } from '../../shared/paths.ts';
 import { loadEpisode, loadJson, runFile, saveJson, trialDir, type Key, type Run } from './episode.ts';
+import { alone } from './lock.ts';
 import { METHODS, REPEATS, TASKS, type Task } from './rules.ts';
 import { keyOf } from './score.ts';
 
@@ -46,34 +47,36 @@ interface Clip {
 }
 const clips: Clip[] = [];
 const allRuns: Run[] = [];
-for (const name of names) {
-  const episode = await loadEpisode(name);
-  if ((await fingerprint(episode.source)) !== episode.fingerprint) throw new Error(`The video of "${name}" was changed or replaced`);
-  const runs: Run[] = [];
-  for (const method of METHODS) for (let round = 1; round <= REPEATS; round++) {
-    if (task === 'subject' && method === 'local') continue;
-    const run = await loadJson<Run>(runFile({ episode: name, task, method, round })).catch(() => null);
-    if (!run) throw new Error(`${method} ${round} hasn't run on "${name}"`);
-    if (run.episode !== name || run.task !== task || run.method !== method || run.round !== round) throw new Error(`The file of ${method} ${round} on "${name}" is another run's`);
-    runs.push(run);
+await alone(names, async () => {
+  for (const name of names) {
+    const episode = await loadEpisode(name);
+    if ((await fingerprint(episode.source)) !== episode.fingerprint) throw new Error(`The video of "${name}" was changed or replaced`);
+    const runs: Run[] = [];
+    for (const method of METHODS) for (let round = 1; round <= REPEATS; round++) {
+      if (task === 'subject' && method === 'local') continue;
+      const run = await loadJson<Run>(runFile({ episode: name, task, method, round })).catch(() => null);
+      if (!run) throw new Error(`${method} ${round} hasn't run on "${name}"`);
+      if (run.episode !== name || run.task !== task || run.method !== method || run.round !== round) throw new Error(`The file of ${method} ${round} on "${name}" is another run's`);
+      runs.push(run);
+    }
+    allRuns.push(...runs);
+    const seen = new Set<string>();
+    for (const { start, end } of runs.filter((r) => !r.failed).flatMap((r) => r.picks)) {
+      const key = keyOf(name, { start, end });
+      if (seen.has(key)) continue;
+      seen.add(key);
+      const cutFrom = Math.max(0, start - ROOM);
+      const near = clips.find((c) => c.episode === name && sameMoment(c, { start, end }))?.near ?? randomBytes(4).toString('hex');
+      clips.push({
+        id: randomBytes(4).toString('hex'),
+        ...{ episode: name, start, end, near, source: episode.source },
+        ...{ from: start - cutFrom, to: end - cutFrom, length: Math.min(episode.seconds, end + ROOM) - cutFrom },
+        words: episode.words.filter((w) => w.end > cutFrom && w.start < end + ROOM).map((w) => [w.start - cutFrom, w.end - cutFrom, w.text]),
+        subject: task === 'subject' ? episode.subject : null,
+      });
+    }
   }
-  allRuns.push(...runs);
-  const seen = new Set<string>();
-  for (const { start, end } of runs.filter((r) => !r.failed).flatMap((r) => r.picks)) {
-    const key = keyOf(name, { start, end });
-    if (seen.has(key)) continue;
-    seen.add(key);
-    const cutFrom = Math.max(0, start - ROOM);
-    const near = clips.find((c) => c.episode === name && sameMoment(c, { start, end }))?.near ?? randomBytes(4).toString('hex');
-    clips.push({
-      id: randomBytes(4).toString('hex'),
-      ...{ episode: name, start, end, near, source: episode.source },
-      ...{ from: start - cutFrom, to: end - cutFrom, length: Math.min(episode.seconds, end + ROOM) - cutFrom },
-      words: episode.words.filter((w) => w.end > cutFrom && w.start < end + ROOM).map((w) => [w.start - cutFrom, w.end - cutFrom, w.text]),
-      subject: task === 'subject' ? episode.subject : null,
-    });
-  }
-}
+});
 
 /** Random, but with the same moment kept apart for as long as something else is left. */
 const order: Clip[] = [];
