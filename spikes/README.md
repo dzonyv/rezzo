@@ -116,6 +116,43 @@ node mcp/score.ts <reply.txt> <run id> # scores a reply copied from there
 
 `claude` and `codex` have to be installed and signed in, and every run uses some of your plan. Neither one's configuration is changed. What the pictures showed and the raw output land in `D:\RezzoMedia\mcp` (or `REZZO_MCP`), away from where an assistant would come across them.
 
+## Trial for AI assistants (MCP)
+
+Step 3 of "Working from an AI assistant (MCP)" in the roadmap: does an assistant with Rezzo's transcript find better clips than Rezzo's own suggestions, or find them sooner? Throwaway code in `mcp/trial/`; the app isn't changed and no `.rezzo` file is written.
+
+**The transcript of every episode used here goes to Anthropic and OpenAI.** Use only episodes that may be sent there.
+
+```
+node mcp/trial/prepare.ts a <project.rezzo> --subject "fudbal"   # and b, c: three episodes
+node mcp/trial/run.ts a best        # all three methods, two rounds each, then the same with b and c
+node mcp/trial/run.ts a subject     # the two assistants only
+node mcp/trial/judge.ts best a b c  # makes the page the clips are judged on
+node mcp/trial/report.ts <judge folder> <saved answers>
+node mcp/trial/limits.ts claude dry # how much text one call can return; public material only
+node mcp/host/check.ts ../release/win-unpacked/Rezzo.exe   # can Rezzo.exe run the server itself
+```
+
+`run.ts` looks for the local model in `models/llm`, or takes `--llm <file>`. To try everything without private material, use the parliament session from the suggestions spike: `prepare.ts dry --session TQCRdmbRqfU --subject porezi`.
+
+### The rules, set before any real episode was used
+
+They're in `mcp/trial/rules.ts` and don't change once a real run has been seen.
+
+- **Compared:** the app's own suggestions (its first five) against Claude and against Codex, five clips each, on three episodes of about an hour, in two rounds. Every method gets the same words and voices. Runs go one at a time, in a set order, and each is run once: a second try isn't possible, and a failed run stays failed.
+- **Judged blind:** the page shows one stretch at a time in random order, without who picked it, its title, its place in the episode or its length. The same stretch picked by two methods is judged once. Clips that make the same point count once per method.
+- **Time** is the whole way to clips worth publishing: starting (5 s for a button, 30 s for writing a request), waiting, watching, deciding and moving the ends. Preparing the episode is the same for all and isn't counted.
+- **An assistant passes** if one of these holds in both rounds, over the three episodes together and on at least two of them:
+  - *better*: at least 3 more of its 15 clips are worth publishing, in no more time;
+  - *faster*: at most two thirds of the time, with at least as many clips worth publishing.
+- **Fails:** a run over its budget (250,000 tokens in all, 8,000 of them written, 10 minutes), one that used any tool but ours, or one that made no clips after two tries. A failed run can't be part of a pass.
+- **If neither passes,** the work on MCP stops, unless one of the smaller tasks (clips on a subject, correcting the transcript, titles, a badly placed title) looks good enough for a timed comparison of its own. The subject task is here already. The other three get built only if they're needed.
+
+Three episodes and one judge can decide this for Rezzo. They don't say how good either assistant is in general.
+
+### Keeping it apart
+
+The assistants start in an empty folder without the user's configuration, with every tool of their own turned off that can be. Codex needed a list for that: leaving out its configuration still left it the services connected to the user's account, the web and agents of its own. What each of them was offered or used is checked in every run. The server knows only the text it hands out, not the episode's name or file. What the assistant wrote isn't kept, only checked clips and numbers.
+
 ## Footage
 
 Real clips go in `D:\RezzoMedia\phase0\` (or wherever `REZZO_MEDIA` points), never in the repo. Transcripts, frames and debug videos made from them are written there too.

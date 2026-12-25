@@ -4,10 +4,12 @@ export interface Event {
   subtype?: string;
   model?: string;
   claude_code_version?: string;
+  /** Claude Code's first event: every tool the model is offered. */
+  tools?: string[];
   result?: string;
   usage?: Record<string, unknown>;
   message?: { id: string; content: { type: string; name?: string; text?: string }[]; usage: Record<string, number> };
-  item?: { type: string; text?: string; tool?: string };
+  item?: { type: string; text?: string; tool?: string; server?: string };
 }
 
 /**

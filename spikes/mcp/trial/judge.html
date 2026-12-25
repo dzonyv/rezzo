@@ -1,0 +1,154 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Which clips would you publish?</title>
+<style>
+  body { margin: 0 auto; max-width: 900px; padding: 16px; background: #16181c; color: #e8e8e8; font: 16px/1.4 system-ui; }
+  video { display: block; width: 100%; height: 440px; background: #000; }
+  button { padding: 8px 12px; border: 1px solid #555; border-radius: 6px; background: #262a31; color: inherit; font: inherit; }
+  button[aria-pressed="true"] { background: #2f6fde; border-color: #2f6fde; }
+  button:disabled { opacity: .4; }
+  .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 12px 0; }
+  .row > span { min-width: 210px; }
+  #bar { position: relative; height: 14px; margin-top: 8px; background: #333; }
+  #part { position: absolute; height: 100%; background: #2f6fde; }
+  #now { position: absolute; width: 2px; height: 100%; background: #fff; }
+  li { margin: 12px 0; } li p { margin: 4px 0; } li input { width: 60px; font: inherit; }
+  kbd { opacity: .6; font: 13px ui-monospace, monospace; }
+</style>
+<main id="clip">
+  <div class="row"><b id="count"></b><button id="pause">Take a break <kbd>P</kbd></button><button id="back">Previous</button></div>
+  <video id="video"></video>
+  <div id="bar"><div id="part"></div><div id="now"></div></div>
+  <div class="row">
+    <button id="play">Play <kbd>Space</kbd></button><button id="again">From the start <kbd>R</kbd></button><button id="tail">The end <kbd>E</kbd></button>
+    <button data-step="-1">−1 s <kbd>←</kbd></button><button data-step="1">+1 s <kbd>→</kbd></button>
+    <button id="from">Start here <kbd>[</kbd></button><button id="to">End here <kbd>]</kbd></button><button id="reset">Original ends</button>
+  </div>
+  <div class="row"><span>Would you publish it?</span>
+    <button data-verdict="as-is">As it is <kbd>1</kbd></button><button data-verdict="fixed">With the ends moved <kbd>2</kbd></button><button data-verdict="no">No <kbd>3</kbd></button></div>
+  <div class="row"><span>Clear without the episode?</span><button data-alone="yes">Yes <kbd>4</kbd></button><button data-alone="no">No <kbd>5</kbd></button></div>
+  <div class="row" id="subject"><span></span><button data-subject="yes">Yes <kbd>6</kbd></button><button data-subject="no">No <kbd>7</kbd></button></div>
+  <div class="row"><button id="next">Next <kbd>Enter</kbd></button><span id="why"></span></div>
+</main>
+<main id="points" hidden>
+  <h1>Do any of these make the same point?</h1>
+  <p>Give clips that make the same point the same number. The ones from the same moment have it already.</p>
+  <div id="lists"></div>
+  <button id="save">Save the answers</button>
+</main>
+<script>
+const data = /*DATA*/null;
+const $ = (id) => document.getElementById(id);
+const store = `rezzo-trial-${data.id}`;
+const state = JSON.parse(localStorage.getItem(store) ?? 'null') ?? { at: 0, answers: {} };
+const save = () => localStorage.setItem(store, JSON.stringify(state));
+const video = $('video');
+let item, answer, resting = false, last = performance.now();
+
+function show() {
+  if (state.at >= data.items.length) return showPoints();
+  item = data.items[state.at];
+  answer = state.answers[item.id] ??= { verdict: null, alone: null, onSubject: null, seconds: 0, from: item.from, to: item.to, point: item.near };
+  video.src = item.file;
+  video.onloadedmetadata = () => { video.currentTime = answer.from; video.play().catch(() => {}); };
+  draw();
+}
+function draw() {
+  $('count').textContent = `Clip ${state.at + 1} of ${data.items.length}`;
+  for (const [key, value] of [['verdict', answer.verdict], ['alone', answer.alone === null ? null : answer.alone ? 'yes' : 'no'], ['subject', answer.onSubject === null ? null : answer.onSubject ? 'yes' : 'no']])
+    for (const b of document.querySelectorAll(`[data-${key}]`)) b.setAttribute('aria-pressed', String(b.dataset[key] === value));
+  $('subject').hidden = !item.subject;
+  $('subject').style.display = item.subject ? '' : 'none';
+  if (item.subject) $('subject').firstElementChild.textContent = `Is it about: ${item.subject}?`;
+  const moved = answer.from !== item.from || answer.to !== item.to;
+  const missing = !answer.verdict ? 'Say whether you would publish it.'
+    : answer.verdict === 'fixed' && !moved ? 'Move the start or the end first.'
+    : answer.alone === null ? 'Say whether it is clear without the episode.'
+    : item.subject && answer.onSubject === null ? 'Say whether it is about the subject.' : '';
+  $('why').textContent = missing;
+  $('next').disabled = Boolean(missing);
+  $('back').disabled = state.at === 0;
+  $('part').style.left = `${(answer.from / item.length) * 100}%`;
+  $('part').style.width = `${((answer.to - answer.from) / item.length) * 100}%`;
+  save();
+}
+/** Time counts while the clip is on screen, not during a break or in another window. */
+function tick() {
+  const now = performance.now();
+  if (answer && !resting && !document.hidden && state.at < data.items.length) answer.seconds += Math.min(1, (now - last) / 1000);
+  last = now;
+  if (item) {
+    if (!video.paused && video.currentTime >= answer.to && !video.past) { video.pause(); }
+    $('now').style.left = `${(video.currentTime / item.length) * 100}%`;
+  }
+}
+setInterval(tick, 40);
+setInterval(save, 2000);
+
+const playFrom = (t) => { video.past = false; video.currentTime = Math.max(0, t); video.play(); };
+const act = {
+  play: () => { if (!video.paused) return video.pause(); video.past = video.currentTime >= answer.to - 0.05; video.play(); },
+  again: () => playFrom(answer.from),
+  tail: () => playFrom(Math.max(answer.from, answer.to - 4)),
+  from: () => { if (video.currentTime < answer.to - 1) answer.from = video.currentTime; },
+  to: () => { if (video.currentTime > answer.from + 1) answer.to = video.currentTime; },
+  reset: () => { answer.from = item.from; answer.to = item.to; },
+  pause: () => { resting = !resting; video.pause(); $('pause').setAttribute('aria-pressed', String(resting)); },
+  back: () => { state.at--; show(); },
+  next: () => { state.at++; video.pause(); save(); show(); },
+};
+const step = (s) => { video.past = video.currentTime + s > answer.to; video.currentTime += s; };
+const pick = (b) => {
+  if (b.dataset.verdict) answer.verdict = b.dataset.verdict;
+  if (b.dataset.alone) answer.alone = b.dataset.alone === 'yes';
+  if (b.dataset.subject) answer.onSubject = b.dataset.subject === 'yes';
+  if (b.dataset.step) step(Number(b.dataset.step));
+};
+$('clip').addEventListener('click', (e) => {
+  const b = e.target.closest('button');
+  if (!b || b.disabled) return;
+  b.blur();
+  act[b.id]?.();
+  pick(b);
+  if (state.at < data.items.length) draw();
+});
+const keys = { ' ': '#play', r: '#again', e: '#tail', p: '#pause', '[': '#from', ']': '#to', Enter: '#next', ArrowLeft: '[data-step="-1"]', ArrowRight: '[data-step="1"]',
+  1: '[data-verdict="as-is"]', 2: '[data-verdict="fixed"]', 3: '[data-verdict="no"]', 4: '[data-alone="yes"]', 5: '[data-alone="no"]', 6: '[data-subject="yes"]', 7: '[data-subject="no"]' };
+document.addEventListener('keydown', (e) => {
+  const target = !$('clip').hidden && !e.ctrlKey && !e.metaKey && !e.repeat && keys[e.key];
+  if (!target) return;
+  e.preventDefault();
+  document.querySelector(target).click();
+});
+
+function showPoints() {
+  $('clip').hidden = true;
+  $('points').hidden = false;
+  video.removeAttribute('src');
+  const good = data.items.filter((i) => state.answers[i.id].verdict !== 'no');
+  for (const group of new Set(good.map((i) => i.group))) {
+    const list = document.createElement('ol');
+    for (const i of good.filter((g) => g.group === group).sort((a, b) => state.answers[a.id].point - state.answers[b.id].point)) {
+      const line = document.createElement('li');
+      const text = document.createElement('p');
+      text.textContent = i.text; // what people said: always as text, never as HTML
+      const number = document.createElement('input');
+      number.type = 'number';
+      number.value = state.answers[i.id].point;
+      number.oninput = () => { if (number.value !== '') { state.answers[i.id].point = Number(number.value); save(); } };
+      line.append(number, text);
+      list.append(line);
+    }
+    $('lists').append(document.createElement('hr'), list);
+  }
+}
+$('save').onclick = () => {
+  const link = document.createElement('a');
+  link.href = URL.createObjectURL(new Blob([JSON.stringify({ id: data.id, answers: state.answers })], { type: 'application/json' }));
+  link.download = `answers-${data.id}.json`;
+  link.click();
+};
+show();
+</script>
+</html>

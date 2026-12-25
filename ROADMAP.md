@@ -142,7 +142,7 @@ Finding pauses and auto framing work only on the open clip today. Auto framing i
 
 1. The picture check. ✓
 2. Items 6–9 and 13 in [docs/review-follow-ups.md](docs/review-follow-ups.md): the transcript and undo bugs an assistant would run into, and full paths in the log. ✓
-3. The trial. **This is where it's decided whether the rest happens.**
+3. The trial. **This is where it's decided whether the rest happens.** The prototype and its rules are ready ([spikes/README.md](spikes/README.md)); next are three real episodes.
 4. The bridge, permissions and reading: the project, the clips, search, and the transcript in parts, as numbered sentences, with times, or word by word.
 5. Making several clips at once, proposals, corrections, trimming, the copy before the first change.
 6. Preparing clips that aren't open. The next two steps need it.
