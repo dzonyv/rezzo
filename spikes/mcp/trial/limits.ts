@@ -39,11 +39,18 @@ try {
         prompt,
         timeoutMs: 120_000,
         showErrors: false,
+        bareEnv: true,
       });
       if (ended) throw new Error(`${client} ended with ${ended}`);
-      const lines = replyFrom(events).split('\n');
+      const lines = replyFrom(events).toLowerCase().split('\n');
       const sent = (await readFile(marksFile, 'utf8')).trim().split('\n').map((line) => JSON.parse(line) as { chars: number; marks: string[] });
-      return { tokens: tokensOf(client, events)?.total, ...Object.fromEntries(sent.map(({ chars, marks }) => [`${chars / 1000}k`, marks.map((m) => (lines.some((l) => l.replace(/\D*(\d+)[ .,]?(\d*).*/, '$1$2') === String(chars) && l.toLowerCase().includes(m.slice(0, -1))) ? '+' : '-')).join('')])) };
+      const row: Record<string, string | number> = { tokens: tokensOf(client, events)?.total ?? 'unknown' };
+      for (const { chars, marks } of sent) {
+        const answers = lines.map((line) => /^\D*(\d[\d.,]*)\s*:(.*)$/.exec(line)).filter((m) => m?.[1]!.replace(/\D/g, '') === String(chars));
+        const words: string[] = answers.length === 1 ? answers[0]![2]!.match(/\p{L}+/gu) ?? [] : [];
+        row[`${chars / 1000}k`] = words.join() === marks.join() ? 'all' : `${marks.filter((m) => words.includes(m)).length} of ${marks.length}`;
+      }
+      return row;
     }),
   );
   console.table(tries);

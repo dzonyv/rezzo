@@ -737,7 +737,7 @@ What had to be known before real episodes are used. Scripts are in `mcp/trial/` 
 
 **Rezzo.exe can run the MCP server itself,** so nobody needs Node. With `ELECTRON_RUN_AS_NODE=1` the unpacked 0.1.2 build started a bundled server five times out of five: ready in about 80 ms (241 ms the first time) against 77–148 ms for Node, a million characters with our letters came back whole, nothing else on stdout, and it ended by itself within 14 ms of its input closing. No window or profile is involved. It depends on Electron's RunAsNode switch staying on in the build. It wasn't tried from an installed copy, or on a computer without Node.
 
-**How much text one tool call can return.** Five sentences that don't belong were slipped into transcripts of four sizes, three tries each:
+**How much text one tool call can return.** Five sentences that don't belong were slipped into transcripts of four sizes, three tries each, and the model had to name what each was about, in order:
 
 | Assistant | 12,000 characters | 16,000 | 32,000 | 64,000 |
 |---|---|---|---|---|
@@ -748,16 +748,16 @@ The trial's parts have 12,000 characters. The real tool could go to about 30,000
 
 **Codex reads tool results through JavaScript of its own.** In the first version of that test it picked the marks out with code, and seemed to have read text it hadn't. A real tool can't assume that what it returned was read.
 
-**Codex keeps its own tools without the user's configuration:** services connected to the user's account, the web, images, agents. The picture check of 2026-12-22 didn't turn them off; its events show they weren't used. The trial does, and what's left can't reach files or the network. Rezzo's setup page should say that an assistant's other tools are outside what Rezzo can control.
+**Codex keeps its own tools without the user's configuration:** services connected to the user's account, the web, images, agents. The picture check of 2026-12-22 didn't turn them off; its events show they weren't used. The trial does. Asked with public material to list what was left and to try, the model said its JavaScript couldn't read a file, load a module or reach the network. Rezzo's setup page should say that an assistant's other tools are outside what Rezzo can control.
 
 **The dry run.** One round here is one method on one 62-minute session:
 
 | Method | Wait | Tokens in all | Written |
 |---|---|---|---|
 | Rezzo's suggestions, Qwen3.5 4B | 87–113 s | | |
-| Claude, Opus 5.6, medium | 12–13 s | about 67,000 | about 1,200 |
-| Codex, gpt-6.3-astra, medium | 23–27 s | about 101,000 | about 480 |
+| Claude, Opus 5.6, medium | 11–17 s | about 66,000 | about 1,200 |
+| Codex, gpt-6.3-astra, medium | 22–28 s | 100,000–135,000 | about 500 |
 
-These ran side by side, so the times are only rough. Both assistants kept to 15–90 s at the first try, every time. Of five clips, 3 of the local model's hit the reference moments from "Suggesting clips" in both rounds, 5 of Claude's and 4 of Codex's. That isn't a result: a Claude model marked the reference, and nobody watched the clips. Asked for a subject that hardly comes up, both made no clips instead of making some up, so that task now takes fewer than five.
+These ran side by side, so the times are only rough. Both assistants kept to 15–90 s at the first try, every time. In the first go, 3 of the local model's five clips hit the reference moments from "Suggesting clips" in both rounds, 5 of Claude's and 4 of Codex's. That isn't a result: a Claude model marked the reference, and nobody watched the clips. Asked for a subject that hardly comes up, both made no clips instead of making some up, so that task now takes fewer than five.
 
 Waiting is a small part of the whole: watching five clips takes several minutes whoever picked them. So an assistant can hardly pass by being a third faster; it has to find better clips.

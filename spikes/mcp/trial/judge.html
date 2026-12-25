@@ -17,7 +17,7 @@
   kbd { opacity: .6; font: 13px ui-monospace, monospace; }
 </style>
 <main id="clip">
-  <div class="row"><b id="count"></b><button id="pause">Take a break <kbd>P</kbd></button><button id="back">Previous</button></div>
+  <div class="row"><b id="count"></b><button id="pause">On a break <kbd>P</kbd></button><button id="back">Previous</button></div>
   <video id="video"></video>
   <div id="bar"><div id="part"></div><div id="now"></div></div>
   <div class="row">
@@ -33,7 +33,7 @@
 </main>
 <main id="points" hidden>
   <h1>Do any of these make the same point?</h1>
-  <p>Give clips that make the same point the same number. The ones from the same moment have it already.</p>
+  <p>Every clip has a number of its own. Give clips that make the same point the same number. Clips from the same moment are next to each other, but they can still make different points.</p>
   <div id="lists"></div>
   <button id="save">Save the answers</button>
 </main>
@@ -44,14 +44,21 @@ const store = `rezzo-trial-${data.id}`;
 const state = JSON.parse(localStorage.getItem(store) ?? 'null') ?? { at: 0, answers: {} };
 const save = () => localStorage.setItem(store, JSON.stringify(state));
 const video = $('video');
-let item, answer, resting = false, last = performance.now();
+let item, answer, resting = false, ready = false, last = performance.now();
 
 function show() {
   if (state.at >= data.items.length) return showPoints();
   item = data.items[state.at];
-  answer = state.answers[item.id] ??= { verdict: null, alone: null, onSubject: null, seconds: 0, from: item.from, to: item.to, point: item.near };
+  answer = state.answers[item.id] ??= { verdict: null, alone: null, onSubject: null, seconds: 0, from: item.from, to: item.to, point: state.at + 1 };
+  ready = false;
+  video.past = false;
   video.src = item.file;
-  video.onloadedmetadata = () => { video.currentTime = answer.from; video.play().catch(() => {}); };
+  video.onloadedmetadata = () => {
+    ready = video.duration >= item.to - 0.3;
+    video.currentTime = answer.from;
+    if (!resting) video.play().catch(() => {});
+    draw();
+  };
   draw();
 }
 function draw() {
@@ -62,13 +69,18 @@ function draw() {
   $('subject').style.display = item.subject ? '' : 'none';
   if (item.subject) $('subject').firstElementChild.textContent = `Is it about: ${item.subject}?`;
   const moved = answer.from !== item.from || answer.to !== item.to;
-  const missing = !answer.verdict ? 'Say whether you would publish it.'
+  $('bar').style.visibility = moved ? '' : 'hidden'; // it would show how long the clip is
+  const missing = resting ? 'You\'re on a break. Press P to go on.'
+    : !ready ? 'This clip can\'t be played, so it can\'t be judged.'
+    : !answer.verdict ? 'Say whether you would publish it.'
     : answer.verdict === 'fixed' && !moved ? 'Move the start or the end first.'
     : answer.alone === null ? 'Say whether it is clear without the episode.'
     : item.subject && answer.onSubject === null ? 'Say whether it is about the subject.' : '';
   $('why').textContent = missing;
+  for (const b of $('clip').querySelectorAll('button')) b.disabled = resting && b.id !== 'pause';
+  $('pause').setAttribute('aria-pressed', String(resting));
   $('next').disabled = Boolean(missing);
-  $('back').disabled = state.at === 0;
+  $('back').disabled = resting || state.at === 0;
   $('part').style.left = `${(answer.from / item.length) * 100}%`;
   $('part').style.width = `${((answer.to - answer.from) / item.length) * 100}%`;
   save();
@@ -83,6 +95,12 @@ function tick() {
     $('now').style.left = `${(video.currentTime / item.length) * 100}%`;
   }
 }
+/** Leaving the window is a break too, and it takes a key press to go on. */
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden || resting || state.at >= data.items.length) return;
+  act.pause();
+  draw();
+});
 setInterval(tick, 40);
 setInterval(save, 2000);
 
@@ -94,7 +112,7 @@ const act = {
   from: () => { if (video.currentTime < answer.to - 1) answer.from = video.currentTime; },
   to: () => { if (video.currentTime > answer.from + 1) answer.to = video.currentTime; },
   reset: () => { answer.from = item.from; answer.to = item.to; },
-  pause: () => { resting = !resting; video.pause(); $('pause').setAttribute('aria-pressed', String(resting)); },
+  pause: () => { resting = !resting; video.pause(); },
   back: () => { state.at--; show(); },
   next: () => { state.at++; video.pause(); save(); show(); },
 };
@@ -129,10 +147,11 @@ function showPoints() {
   const good = data.items.filter((i) => state.answers[i.id].verdict !== 'no');
   for (const group of new Set(good.map((i) => i.group))) {
     const list = document.createElement('ol');
-    for (const i of good.filter((g) => g.group === group).sort((a, b) => state.answers[a.id].point - state.answers[b.id].point)) {
+    for (const i of good.filter((g) => g.group === group).sort((a, b) => a.near.localeCompare(b.near))) {
       const line = document.createElement('li');
       const text = document.createElement('p');
-      text.textContent = i.text; // what people said: always as text, never as HTML
+      const { from, to } = state.answers[i.id];
+      text.textContent = i.words.filter(([start, end]) => (start + end) / 2 > from && (start + end) / 2 < to).map((w) => w[2]).join(' '); // what people said: always as text, never as HTML
       const number = document.createElement('input');
       number.type = 'number';
       number.value = state.answers[i.id].point;

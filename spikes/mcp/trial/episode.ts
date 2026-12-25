@@ -14,16 +14,16 @@ export interface Episode {
   words: VoicedWord[];
   /** The video or sound to judge clips from. Only the judging side reads it; no assistant is told. */
   source: string;
+  /** What the source has to be when it's judged. */
+  fingerprint: string;
   /** For the "subject" task. */
   subject: string | null;
 }
 
+/** Only where it is: titles aren't part of this comparison, and one could hold anything. */
 export interface ClipPick {
-  first: number;
-  last: number;
   start: number;
   end: number;
-  title: string;
 }
 
 /** One finished run: numbers and checked answers, never what the assistant wrote around them. */
@@ -33,6 +33,8 @@ export interface Run {
   method: Method;
   /** 1 or 2. */
   round: number;
+  /** The command-line program's version, null for the local model. */
+  client: string | null;
   /** What the method was: the model and its effort, and the client's version. */
   model: string;
   startedAt: string;
@@ -49,6 +51,8 @@ export interface Key {
   id: string;
   task: Task;
   episodes: string[];
+  /** Every run as it was when the page was made; the report uses these. */
+  runs: Run[];
   clips: Record<string, { episode: string; start: number; end: number }>;
 }
 

@@ -6,7 +6,7 @@ import { checkClips, partsOf } from './assignment.ts';
 import type { Run } from './episode.ts';
 import type { Method } from './rules.ts';
 import { compare, decide, keyOf, tally, type Tally, type Verdict } from './score.ts';
-import { foreignTools, tokensOf } from './usage.ts';
+import { began, foreignTools, timesAsked, tokensOf } from './usage.ts';
 
 /** Ten seconds each, one after another. */
 const sentences: Sentence[] = Array.from({ length: 60 }, (_, n) => ({ n, start: n * 10, end: n * 10 + 9.5, voice: n % 2, text: `Rečenica ${n}.` }));
@@ -24,7 +24,7 @@ test('parts hold whole sentences, each once', () => {
 test('clips are made all together or not at all', () => {
   const ok = checkClips(five, sentences);
   assert.ok('picks' in ok);
-  assert.deepEqual(ok.picks[1], { first: 10, last: 13, start: 100, end: 139.5, title: 'Naslov' });
+  assert.deepEqual(ok.picks[1], { start: 100, end: 139.5 });
   const problems = (change: object, i = 4) => {
     const result = checkClips(five.map((c, k) => (k === i ? { ...c, ...change } : c)), sentences);
     return 'problems' in result ? result.problems : [];
@@ -46,6 +46,9 @@ test('tokens are counted once for either client', () => {
   assert.deepEqual(tokensOf('claude', claude), { total: 139, output: 7 });
   assert.deepEqual(tokensOf('codex', codex), { total: 137, output: 7 });
   assert.equal(tokensOf('codex', []), null);
+  assert.equal(tokensOf('codex', [{ type: 'turn.completed', usage: {} }]), null);
+  assert.equal(tokensOf('codex', [{ type: 'turn.completed', usage: { input_tokens: 5 } }]), null);
+  assert.equal(tokensOf('claude', [{ type: 'result', usage: { input_tokens: 2, output_tokens: 7 } }]), null);
 });
 
 test('a tool that isn\'t ours is noticed, offered or used', () => {
@@ -56,11 +59,22 @@ test('a tool that isn\'t ours is noticed, offered or used', () => {
   assert.deepEqual(foreignTools(used({ type: 'mcp_tool_call', server: 'rezzo', tool: 'get_transcript' }), ours), []);
   assert.deepEqual(foreignTools(used({ type: 'mcp_tool_call', server: 'codex_apps', tool: 'send' }), ours), ['mcp__codex_apps__send']);
   assert.deepEqual(foreignTools(used({ type: 'command_execution' }), ours), ['command_execution']);
+  assert.deepEqual(foreignTools([{ type: 'item.started', item: { type: 'web_search' } }], ours), ['web_search']); // never finished
+});
+
+test('a call refused for its arguments is a try too', () => {
+  const call = (name: string) => ({ type: 'tool_use', name });
+  const claude: Event[] = [{ type: 'assistant', message: { id: '1', usage: {}, content: [call('mcp__rezzo__create_clips'), call('mcp__rezzo__get_transcript'), call('mcp__rezzo__create_clips')] } }];
+  const codex: Event[] = ['item.started', 'item.completed'].map((type) => ({ type, item: { type: 'mcp_tool_call', server: 'rezzo', tool: 'create_clips' } }));
+  assert.equal(timesAsked(claude, 'rezzo', 'create_clips'), 2);
+  assert.equal(timesAsked(codex, 'rezzo', 'create_clips'), 1);
+  assert.equal(began(codex), true);
+  assert.equal(began([{ type: 'thread.started' }, { type: 'turn.started' }]), false);
 });
 
 const run = (method: Method, episode: string, round: number, ms = 60_000, failed: string | null = null): Run => ({
-  episode, task: 'best', method, round, model: '', startedAt: '', ms, failed, tokens: null, calls: {},
-  picks: [0, 1, 2, 3, 4].map((i) => ({ first: 0, last: 0, title: '', start: i * 100 + (method === 'local' ? 0 : 50), end: i * 100 + (method === 'local' ? 30 : 80) })),
+  episode, task: 'best', method, round, model: '', client: null, startedAt: '', ms, failed, tokens: null, calls: {},
+  picks: [0, 1, 2, 3, 4].map((i) => ({ start: i * 100 + (method === 'local' ? 0 : 50), end: i * 100 + (method === 'local' ? 30 : 80) })),
 });
 
 /** The judge's answers where the first `good` clips of each method are worth publishing. */
@@ -90,6 +104,8 @@ test('the two ways to win a round, at their edges', () => {
   assert.equal(compare([t(3, 300), t(3, 300), t(2, 300)], local).better, false); // two more, not three
   assert.equal(compare([t(5, 300), t(2, 300), t(2, 300)], local).better, false); // all from one episode
   assert.equal(compare([t(3, 301), t(3, 300), t(3, 300)], local).better, false); // took longer
+  assert.equal(compare([t(4, 310), t(4, 310), t(2, 270)], local).better, false); // the better episodes took longer
+  assert.equal(compare([t(2, 250), t(2, 250), t(2, 100)], local).faster, false); // one episode did it alone
   assert.equal(compare([t(2, 200), t(2, 200), t(2, 200)], local).faster, true);
   assert.equal(compare([t(2, 200), t(2, 200), t(2, 201)], local).faster, false);
   assert.equal(compare([t(2, 200), t(2, 200), t(1, 200)], local).faster, false); // faster, but fewer
@@ -101,6 +117,8 @@ test('an assistant has to win the same way in both rounds, with no failed run', 
   assert.deepEqual(decide(runs, verdicts, ['a', 'b', 'c'], 2).map((d) => d.passes), ['better', 'better']);
   const oneFailed = runs.map((r) => (r.method === 'codex' && r.episode === 'b' && r.round === 2 ? { ...r, failed: 'over budget' } : r));
   assert.deepEqual(decide(oneFailed, verdicts, ['a', 'b', 'c'], 2).map((d) => d.passes), ['better', null]);
+  const noBaseline = runs.map((r) => (r.method === 'local' && r.episode === 'b' && r.round === 2 ? { ...r, failed: 'interrupted' } : r));
+  assert.deepEqual(decide(noBaseline, verdicts, ['a', 'b', 'c'], 2).map((d) => d.passes), [null, null]);
   assert.deepEqual(decide(runs, judged(runs, { local: 4, assistant: 4 }), ['a', 'b', 'c'], 2).map((d) => d.passes), [null, null]);
   assert.throws(() => decide(runs.slice(1), verdicts, ['a', 'b', 'c'], 2), /hasn't run/);
 });

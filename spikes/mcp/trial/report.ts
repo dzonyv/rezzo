@@ -5,8 +5,8 @@
  *   node mcp/trial/report.ts <folder made by judge.ts> <saved answers.json>
  */
 import path from 'node:path';
-import { loadJson, runFile, type Key, type Run } from './episode.ts';
-import { EPISODES, METHODS, REPEATS } from './rules.ts';
+import { loadJson, type Key } from './episode.ts';
+import { EPISODES, REPEATS } from './rules.ts';
 import { decide, keyOf, tally, type Verdict } from './score.ts';
 
 type Answer = Omit<Verdict, 'episode' | 'start' | 'end'>;
@@ -23,19 +23,18 @@ for (const [clip, where] of Object.entries(key.clips)) {
   verdicts.set(keyOf(where.episode, where), { ...answer, ...where });
 }
 
-const runs: Run[] = [];
-const rows = [];
-for (const episode of key.episodes) for (const method of METHODS) for (let round = 1; round <= REPEATS; round++) {
-  const run = await loadJson<Run>(runFile({ episode, task: key.task, method, round })).catch(() => null);
-  if (!run) continue;
-  runs.push(run);
+const rows = key.runs.map((run) => {
   const { seconds, onSubject, ...counts } = tally(run, verdicts);
-  rows.push({ episode, method, round, ...counts, ...(key.task === 'subject' ? { onSubject } : {}), 'waiting s': Math.round(run.ms / 1000), 'in all s': Math.round(seconds), tokens: run.tokens?.total ?? '', failed: run.failed ?? '' });
-}
+  return {
+    ...{ episode: run.episode, method: run.method, round: run.round, ...counts },
+    ...(key.task === 'subject' ? { onSubject } : {}),
+    ...{ 'waiting s': Math.round(run.ms / 1000), 'in all s': Math.round(seconds), tokens: run.tokens?.total ?? '', client: run.client ?? '', failed: run.failed ?? '' },
+  };
+});
 console.table(rows);
 
 if (key.task === 'best') {
   const all = EPISODES.every((e) => key.episodes.includes(e)) && key.episodes.length === EPISODES.length;
   if (!all) console.log(`No decision: it takes the episodes ${EPISODES.join(', ')} and nothing else.`);
-  else for (const { method, rounds, passes } of decide(runs, verdicts, EPISODES, REPEATS)) console.log(`${method}: ${passes ? `passes, ${passes}` : 'does not pass'}`, JSON.stringify(rounds));
+  else for (const { method, rounds, passes } of decide(key.runs, verdicts, EPISODES, REPEATS)) console.log(`${method}: ${passes ? `passes, ${passes}` : 'does not pass'}`, JSON.stringify(rounds));
 }

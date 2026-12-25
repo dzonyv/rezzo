@@ -112,7 +112,7 @@ People who already use Claude, Codex or another assistant that speaks MCP could 
 
 First a check without any of Rezzo's code: a tiny MCP server that returns a picture with a random number, colours and shapes, tried in each assistant we'd support. Codex's source passes pictures from tools to models that take them, but that isn't the same as seeing it work.
 
-Then a throwaway prototype, not the real bridge, with three tools: `get_transcript`, `create_clips` and `get_frame`. It's tried on at least three real episodes with Claude and with Codex:
+Then a throwaway prototype, not the real bridge, with three tools: `get_transcript`, `create_clips` and `get_frame`. It's tried on at least three real episodes with Claude and with Codex. The first row decides, against Rezzo's own suggestions, by rules set beforehand in [spikes/README.md](spikes/README.md); the second is counted along the way. The other three, and `get_frame` with them, are built only if they're needed after that:
 
 | Task | What's measured |
 | --- | --- |
@@ -142,7 +142,7 @@ Finding pauses and auto framing work only on the open clip today. Auto framing i
 
 1. The picture check. ✓
 2. Items 6–9 and 13 in [docs/review-follow-ups.md](docs/review-follow-ups.md): the transcript and undo bugs an assistant would run into, and full paths in the log. ✓
-3. The trial. **This is where it's decided whether the rest happens.** The prototype and its rules are ready ([spikes/README.md](spikes/README.md)); next are three real episodes.
+3. The trial. **This is where it's decided whether the rest happens.** The prototype for the first two tasks is ready; next are three real episodes.
 4. The bridge, permissions and reading: the project, the clips, search, and the transcript in parts, as numbered sentences, with times, or word by word.
 5. Making several clips at once, proposals, corrections, trimming, the copy before the first change.
 6. Preparing clips that aren't open. The next two steps need it.

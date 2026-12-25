@@ -23,6 +23,8 @@ export interface Job {
   prompt: string;
   /** Stops the assistant after this long. */
   timeoutMs?: number;
+  /** Passes on only the environment a program needs to start and to find its sign-in. */
+  bareEnv?: boolean;
   /** Whether to show what the assistant writes to stderr; it can quote what it was sent. */
   showErrors?: boolean;
 }
@@ -30,6 +32,7 @@ export interface Job {
 export interface Ran {
   /** Everything it printed, one JSON event per line. */
   output: string;
+  /** The lines that could be read; the last one can be cut off when it's stopped. */
   events: Event[];
   /** How it failed, null when it didn't. */
   ended: string | null;
@@ -57,7 +60,7 @@ function claudeCommand({ model, effort, server }: Job): string[] {
  * codex.cmd, which can't be started without a shell, so the script behind it is
  * run directly. It sits next to the .cmd, wherever npm's prefix is.
  */
-function findCodex(): string[] {
+export function findCodex(): string[] {
   if (process.platform !== 'win32') return ['codex'];
   for (const dir of (process.env.PATH ?? '').split(path.delimiter).filter(Boolean)) {
     const program = path.join(dir, 'codex.exe');
@@ -99,6 +102,8 @@ function codexCommand({ model, effort, server }: Job): string[] {
   ];
 }
 
+const NEEDED = /^(path|pathext|systemroot|systemdrive|windir|comspec|temp|tmp|userprofile|homedrive|homepath|home|username|user|appdata|localappdata|programdata|programfiles.*|commonprogramfiles.*|codex_home|lang)$/i;
+
 /** On Windows, killing codex.js would leave the codex.exe it started, still holding the pipe. */
 function stopTree(child: ChildProcess): void {
   if (process.platform === 'win32' && child.pid !== undefined) spawn('taskkill', ['/pid', String(child.pid), '/t', '/f'], { stdio: 'ignore', windowsHide: true });
@@ -108,7 +113,7 @@ function stopTree(child: ChildProcess): void {
 export async function runClient(job: Job): Promise<Ran> {
   const [command, ...args] = job.client === 'claude' ? claudeCommand(job) : codexCommand(job);
   // When this runs inside a Claude Code session, the inner one shouldn't pick up its settings.
-  const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => !/^(CLAUDE|ANTHROPIC)/.test(key)));
+  const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => (job.bareEnv ? NEEDED.test(key) : !/^(CLAUDE|ANTHROPIC)/.test(key))));
   const cwd = await mkdtemp(path.join(tmpdir(), 'assistant-'));
   const started = performance.now();
   try {
@@ -130,7 +135,13 @@ export async function runClient(job: Job): Promise<Ran> {
       });
       child.stdin.end(job.prompt);
     });
-    const events = output.split('\n').filter((line) => line.startsWith('{')).map((line) => JSON.parse(line) as Event);
+    const events = output.split('\n').flatMap((line) => {
+      try {
+        return line.startsWith('{') ? [JSON.parse(line) as Event] : [];
+      } catch {
+        return [];
+      }
+    });
     return { output, events, ended, ms: performance.now() - started };
   } finally {
     await rm(cwd, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });

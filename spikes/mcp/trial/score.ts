@@ -28,7 +28,8 @@ export interface Tally {
   seconds: number;
 }
 
-export const keyOf = (episode: string, p: Pick<ClipPick, 'start' | 'end'>) => `${episode} ${p.start.toFixed(2)} ${p.end.toFixed(2)}`;
+/** The same stretch only when both ends are exactly the same. */
+export const keyOf = (episode: string, p: ClipPick) => `${episode} ${p.start} ${p.end}`;
 
 export function tally(run: Run, verdicts: ReadonlyMap<string, Verdict>): Tally {
   const own = run.failed
@@ -62,12 +63,12 @@ export function compare(assistant: readonly Tally[], local: readonly Tally[]): R
   const localClips = sum(local, 'publishable');
   const ahead = (better: (a: Tally, l: Tally) => boolean) => assistant.filter((a, i) => better(a, local[i]!)).length >= EPISODES_AHEAD;
   return {
-    faster: time <= localTime * FASTER_SHARE && clips >= localClips && ahead((a, l) => a.seconds < l.seconds),
-    better: clips >= localClips + MORE_CLIPS && time <= localTime && ahead((a, l) => a.publishable > l.publishable),
+    faster: time <= localTime * FASTER_SHARE && clips >= localClips && ahead((a, l) => a.seconds <= l.seconds * FASTER_SHARE && a.publishable >= l.publishable),
+    better: clips >= localClips + MORE_CLIPS && time <= localTime && ahead((a, l) => a.publishable > l.publishable && a.seconds <= l.seconds),
   };
 }
 
-/** Passes when the same condition holds in every round, with no failed run among them. */
+/** Passes when the same condition holds in every round, with no failed run among them, the local model's included. */
 export function passes(rounds: readonly Round[], runs: readonly Run[]): 'faster' | 'better' | null {
   if (!rounds.length || runs.some((r) => r.failed)) return null;
   if (rounds.every((r) => r.better)) return 'better';
@@ -86,6 +87,6 @@ export function decide(runs: readonly Run[], verdicts: ReadonlyMap<string, Verdi
     const own = rounds.map((round) => episodes.map((e) => find(method, e, round)));
     const base = rounds.map((round) => episodes.map((e) => find('local', e, round)));
     const compared = own.map((set, i) => compare(set.map((r) => tally(r, verdicts)), base[i]!.map((r) => tally(r, verdicts))));
-    return { method, rounds: compared, passes: passes(compared, own.flat()) };
+    return { method, rounds: compared, passes: passes(compared, [...own, ...base].flat()) };
   });
 }

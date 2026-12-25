@@ -47,7 +47,11 @@ export const CLIP_TRIES = 2;
 /** Seconds of work before a run starts: pressing a button, or opening the assistant and writing the request. */
 export const START_SECONDS: Record<Method, number> = { local: 5, claude: 30, codex: 30 };
 
-/** An assistant passes if one of these holds in both rounds, and on at least two of the three episodes each time. */
+/**
+ * An assistant passes if one of these holds in both rounds, over the three
+ * episodes together, and wins at least two episodes the same way each time:
+ * more clips in no more time, or this much less time with no fewer clips.
+ */
 export const FASTER_SHARE = 2 / 3;
 export const MORE_CLIPS = 3;
 export const EPISODES_AHEAD = 2;

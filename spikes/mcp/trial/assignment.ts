@@ -66,7 +66,7 @@ export function checkClips(asked: readonly Asked[], sentences: Assignment['sente
     if (length < MIN_SECONDS || length > MAX_SECONDS) problems.push(`${name}: it lasts ${length.toFixed(1)} s, and a clip lasts ${MIN_SECONDS} to ${MAX_SECONDS} s.`);
     const over = picks.findIndex((p) => Math.min(p.end, to.end) > Math.max(p.start, from.start));
     if (over >= 0) problems.push(`${name}: it shares time with clip ${over + 1}.`);
-    picks.push({ first, last, start: from.start, end: to.end, title: title.trim() });
+    picks.push({ start: from.start, end: to.end });
   }
   return problems.length ? { problems } : { picks };
 }
