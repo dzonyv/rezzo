@@ -13,6 +13,29 @@ export interface Release {
  */
 export const CHANGELOG: Release[] = [
   {
+    version: '0.1.2',
+    changes: {
+      en: [
+        "Saving is safer. A save that's still running finishes before the window closes, and Rezzo asks about anything you changed in the meantime. Undoing back to the saved version clears the unsaved dot.",
+        "Rezzo no longer lets you export a clip or save a cover over the video or another file the project uses.",
+        "Work you undid or chose not to save is no longer offered as unsaved the next time, and a list of recent projects that can't be written doesn't stop a project from opening or saving.",
+        "Correcting words one after another works again after you join or delete one, and moving a very short word on the timeline keeps the words in order.",
+        "Search finds đ whether you type đ, dj or d, even mixed: “djordje duric” finds “Đorđe Đurić”. The search box beside an open clip no longer shrinks to nothing in a small window.",
+        "The log leaves out paths to your files. Still look through it before you attach it to a report.",
+        "Rezzo now checks the original video before it opens or exports a clip, even one it prepared earlier, so keep the video where the project can find it. After the update, a clip can take longer to open the first time.",
+      ],
+      sh: [
+        'Čuvanje je sigurnije. Ako je još u toku, Rezzo sačeka da se završi pre nego što zatvori prozor, a pita i za ono što u međuvremenu izmeniš. Kad se poništavanjem vratiš na sačuvanu verziju, nestane tačka za nesačuvane izmene.',
+        'Rezzo više ne dozvoljava da izvezeš klip ili sačuvaš naslovnu sliku preko videa ili drugog fajla koji projekat koristi.',
+        'Izmene koje poništiš ili odlučiš da ne sačuvaš više se ne nude sledeći put kao nesačuvan rad, a projekat se otvara i čuva i kad spisak nedavnih projekata ne može da se upiše.',
+        'Ispravljanje reči jedne za drugom opet radi i kad neku spojiš ili obrišeš, a pomeranje vrlo kratke reči na vremenskoj liniji ne remeti redosled reči.',
+        'Pretraga nalazi đ bilo da kucaš đ, dj ili d, i kad ih pomešaš: „djordje duric” nalazi „Đorđe Đurić”. Polje za pretragu pored otvorenog klipa više ne nestaje u malom prozoru.',
+        'U log se više ne upisuju putanje do tvojih fajlova. Ipak ga pregledaj pre nego što ga priložiš uz prijavu.',
+        'Rezzo sada proveri originalni video pre nego što otvori ili izveze klip, čak i kad je klip ranije pripremljen, pa video mora da ostane dostupan. Posle ažuriranja prvo otvaranje klipa može da potraje duže.',
+      ],
+    },
+  },
+  {
     version: '0.1.1',
     changes: {
       en: [

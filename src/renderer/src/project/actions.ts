@@ -38,9 +38,10 @@ function commitActiveField(): void {
  * Stops a running export if the user agrees, makes sure unsaved work is
  * saved or deliberately dropped, then stops anything still running for the
  * project and calls `leave`, which opens another one or closes this one.
- * Returns false if the user cancelled.
+ * Returns false if the user cancelled. `quitting` when the app ends with it,
+ * which would cut off a save that is still running.
  */
-export const settleUnsaved = command(async (leave: () => unknown): Promise<boolean> => {
+export const settleUnsaved = command(async (leave: () => unknown, quitting = false): Promise<boolean> => {
   commitActiveField();
   if (isExporting()) {
     const stop = await askConfirm({
@@ -81,10 +82,13 @@ export const settleUnsaved = command(async (leave: () => unknown): Promise<boole
         // A copy still being written would turn up after this one is removed.
         await copiesDone();
         await api().invoke('project:discard-recovery', state.project.id, state.filePath);
-        commitActiveField();
-        // Saved after all while this waited. A save that was running before the answer isn't waited for.
+        // A save that was running before the answer goes on without the project, but not without the app.
+        if (quitting) await savesDone();
+        // Saved after all while this waited.
         const savedAfterAll = saving !== last;
         if (savedAfterAll) await savesDone();
+        // Last, as a word can be typed during any of these waits.
+        commitActiveField();
         const now = projectStore.getState();
         if (now.opened !== opened) return false;
         // The answer was about the work there was then. If there's more by now, it's asked again.
@@ -248,5 +252,5 @@ export const closeWindow = command(async (): Promise<void> => {
       resumeCopies();
       throw e;
     }
-  });
+  }, true);
 }, undefined);
