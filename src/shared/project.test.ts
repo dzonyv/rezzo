@@ -614,6 +614,46 @@ describe('project files', () => {
     expect(code(() => parseProject(JSON.stringify(bad)))).toBe('invalid');
   });
 
+  it('calls a damaged older project damaged, rather than failing on it or mending it', () => {
+    type Word = { start?: unknown; end?: unknown };
+    type Old = { transcript: { startShift?: number; segments: ({ words?: Word[] } | null)[] }; clips: unknown; source: { video: unknown } };
+    const damaged = (damage: (old: Old) => void) => {
+      const old = JSON.parse(JSON.stringify({ ...sample, format: 2 })) as Old;
+      delete old.transcript.startShift;
+      damage(old);
+      return code(() => parseProject(JSON.stringify(old)));
+    };
+    expect(damaged(() => undefined)).toBe('no error');
+    expect(damaged((old) => delete old.transcript.segments[0]!.words)).toBe('invalid');
+    expect(damaged((old) => (old.transcript.segments[0] = null))).toBe('invalid');
+    // Counted as a 0, a time that isn't there would pass for the start of the video.
+    expect(damaged((old) => (old.transcript.segments[0]!.words![0]!.start = null))).toBe('invalid');
+    expect(damaged((old) => (old.transcript.segments[0]!.words![0]!.end = null))).toBe('invalid');
+    expect(damaged((old) => (old.clips = [null]))).toBe('invalid');
+    expect(damaged((old) => (old.clips = [{ ...sample.clips[0], start: null }]))).toBe('invalid');
+    expect(damaged((old) => (old.source.video = {}))).toBe('invalid');
+  });
+
+  it('opens a project of any older format or calls it damaged, whatever is wrong in it', () => {
+    /** Every place in `value`, as the keys that lead to it. */
+    const places = (value: unknown): string[][] =>
+      typeof value === 'object' && value !== null ? Object.entries(value).flatMap(([k, v]) => [[k], ...places(v).map((p) => [k, ...p])]) : [];
+    // From 2: the first step puts its own clips in, and the second already goes through all the others. Images came with 5.
+    for (const format of [2, 5, 8, 9, 10, 12, 13, 14, 17]) {
+      const old = JSON.parse(JSON.stringify({ ...(format < 5 ? sample : withImage()), format })) as Record<string, unknown> & { transcript: { startShift?: number } };
+      if (format === 2) delete old.transcript.startShift;
+      expect(code(() => parseProject(JSON.stringify(old))), `format ${format}`).toBe('no error');
+      for (const place of places(old).filter((p) => p[0] !== 'format')) {
+        for (const wrong of [undefined, null, 'x', [null], {}]) {
+          const copy = structuredClone(old);
+          const parent = place.slice(0, -1).reduce<Record<string, unknown>>((v, k) => v[k] as Record<string, unknown>, copy);
+          parent[place.at(-1)!] = wrong;
+          expect(['invalid', 'no error'], `format ${format}, ${place.join('.')}: ${JSON.stringify(wrong)}`).toContain(code(() => parseProject(JSON.stringify(copy))));
+        }
+      }
+    }
+  });
+
   it('refuses to write an invalid project', () => {
     expect(() => serializeProject({ ...sample, name: 3 } as unknown as Project)).toThrow();
   });

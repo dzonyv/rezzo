@@ -1,20 +1,20 @@
 /** Shared setup for the end-to-end tests. */
 import { execFile, spawn } from 'node:child_process';
-import { readdirSync } from 'node:fs';
+import { existsSync } from 'node:fs';
 import { readFile, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { promisify } from 'node:util';
 import { _electron as electron, type ElectronApplication, type Page } from 'playwright-core';
 import { clipFromWords } from '../src/shared/clips.ts';
+import { ffmpegBuild } from '../src/node/tools/manifest.ts';
 import type { Project, Segment } from '../src/shared/project.ts';
 
 const run = promisify(execFile);
 
 function ffmpegBin(): string {
-  const root = path.resolve('vendor/tools/ffmpeg');
-  const build = readdirSync(root, { withFileTypes: true }).find((d) => d.isDirectory());
-  if (!build) throw new Error('FFmpeg missing: run `npm run fetch-tools`');
-  return path.join(root, build.name, 'bin');
+  const dir = path.resolve('vendor/tools/ffmpeg', ffmpegBuild(), 'bin');
+  if (!existsSync(dir)) throw new Error('FFmpeg missing: run `npm run fetch-tools`');
+  return dir;
 }
 
 /** expect.poll() for hooks, where vitest doesn't allow it. */

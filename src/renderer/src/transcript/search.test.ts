@@ -11,9 +11,8 @@ describe('fold', () => {
     expect(fold('ŽIVOT')).toBe('zivot');
   });
 
-  it('writes đ two ways', () => {
-    expect(fold('Đoković', 0)).toBe('djokovic');
-    expect(fold('Đoković', 1)).toBe('dokovic');
+  it('keeps đ, which the search takes as dj or d', () => {
+    expect(fold('Đoković')).toBe('đokovic');
   });
 
   it('keeps digits', () => {
@@ -35,6 +34,43 @@ describe('search', () => {
     expect(texts('djokovic')).toEqual(['Đoković']);
     expect(texts('dokovic')).toEqual(['Đoković']);
     expect(texts('Đoković')).toEqual(['Đoković']);
+  });
+
+  it('takes each đ in a phrase as dj or d on its own', () => {
+    const names = words('Tu je Đorđe Đurić, a Đurđa nije.');
+    const ix = buildIndex(names);
+    for (const q of ['djordje djuric', 'dorde duric', 'djordje duric', 'dorde djuric', 'djorde đuric', 'Đorđe Đurić']) {
+      expect(search(ix, q), q).toEqual([{ first: 2, last: 3 }]);
+    }
+    expect(search(ix, 'djurda')).toEqual([{ first: 5, last: 5 }]);
+  });
+
+  it('finds dj and d written in the transcript by đ, but not one by the other', () => {
+    const ix = buildIndex(words('Djoković Doković Đoković odjek nađ je'));
+    expect(search(ix, 'đoković').map((m) => m.first)).toEqual([0, 1, 2]);
+    expect(search(ix, 'djokovic').map((m) => m.first)).toEqual([0, 2]);
+    expect(search(ix, 'dokovic').map((m) => m.first)).toEqual([1, 2]);
+    expect(search(ix, 'odjek').map((m) => m.first)).toEqual([3]);
+    // đ is one letter: half of "dj" isn't in it.
+    expect(search(ix, 'jokovic').map((m) => m.first)).toEqual([0]);
+  });
+
+  it('gives a word once, and phrases that overlap each on their own', () => {
+    const ix = buildIndex(words('dadada da da'));
+    expect(search(ix, 'da').map((m) => m.first)).toEqual([0, 1, 2]);
+    expect(search(ix, 'da da')).toEqual([{ first: 0, last: 1 }, { first: 1, last: 2 }]);
+    expect(search(ix, 'da', 2)).toHaveLength(2);
+  });
+
+  it('copes with a long passage pasted into the box', () => {
+    const passage = 'Đorđe Đurić je dobar dan '.repeat(100);
+    expect(search(index, passage)).toEqual([]);
+    expect(search(buildIndex(words(passage.trim())), passage)).toEqual([{ first: 0, last: 499 }]);
+  });
+
+  it('takes a word that JavaScript has a use for as any other', () => {
+    for (const q of ['constructor', 'toString', '__proto__', 'valueOf!']) expect(search(index, q), q).toEqual([]);
+    expect(search(buildIndex(words('reč constructor reč')), 'Constructor')).toEqual([{ first: 1, last: 1 }]);
   });
 
   it('matches phrases across punctuation', () => {

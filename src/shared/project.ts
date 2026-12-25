@@ -112,17 +112,18 @@ export type Transcript = z.infer<typeof transcriptSchema>;
 
 interface RawTranscript {
   startShift?: number;
-  segments: { start: number; words: { start: number; end: number }[] }[];
+  segments: Segment[];
 }
 
 /**
  * Brings a transcript made before word starts were corrected (it has no
  * startShift) up to date by shifting every start, as transcription now
- * does. Anything else comes back as it is, for the schema to judge.
+ * does. Anything else, a damaged one included, comes back as it is, for the
+ * schema to judge.
  */
 export function upgradeTranscript(raw: unknown): unknown {
   const t = raw as RawTranscript | null;
-  if (typeof t !== 'object' || t === null || t.startShift !== undefined || !Array.isArray(t.segments)) return raw;
+  if (typeof t !== 'object' || t === null || t.startShift !== undefined || !z.array(segmentSchema).safeParse(t.segments).success) return raw;
   const segments = t.segments.map((s) => {
     const words = s.words.map((w) => {
       const start = Math.max(0, Math.round((w.start + DTW_START_SHIFT) * 1000) / 1000);
@@ -138,12 +139,13 @@ export function upgradeTranscript(raw: unknown): unknown {
  * their first word's old, late start, which is now exactly where that word
  * starts. Moving their start back by the same shift gives the lead back.
  * Framing needs no change: before its first keyframe a value holds that
- * keyframe's value.
+ * keyframe's value. Damaged clips, or any with a damaged source, come back
+ * as they are, for the schema to judge.
  */
 function clipsWithLead(old: Record<string, unknown>): unknown {
-  const source = old.source as Pick<Source, 'video'> | null;
-  if (!source?.video || !Array.isArray(old.clips)) return old.clips;
-  const rate = workingFrameRate(source);
+  const source = sourceSchema.safeParse(old.source);
+  if (!source.success || !z.array(z.object({ start: seconds, end: seconds })).safeParse(old.clips).success) return old.clips;
+  const rate = workingFrameRate(source.data);
   const lead = Math.round(-DTW_START_SHIFT * fps(rate));
   return (old.clips as { start: number; end: number }[]).map((clip) => {
     const start = timeOfFrame(Math.max(0, frameAt(clip.start, rate) - lead), rate);
@@ -553,7 +555,11 @@ export function newProject(name: string, id: string = crypto.randomUUID()): Proj
 /** The asset with this id, or undefined. */
 export const assetOf = (project: Pick<Project, 'assets'>, id: string): Asset | undefined => project.assets.find((a) => a.id === id);
 
-/** Older formats, each upgraded one step at a time. */
+/**
+ * Older formats, each upgraded one step at a time. The schema only sees the
+ * result, so a step can be handed anything a damaged file has in it: it
+ * passes on what it can't read, and never fills in a value that is missing.
+ */
 const MIGRATIONS: Record<number, (old: Record<string, unknown>) => Record<string, unknown>> = {
   // Format 2 added clips.
   1: (old) => ({ ...old, clips: [] }),
@@ -616,7 +622,7 @@ function withCoverOutOfVideo(clip: { cover?: unknown }): unknown {
  */
 function captionsWithSplit(clips: unknown): unknown {
   if (!Array.isArray(clips)) return clips;
-  const splitY = (y: Key<number>[]) => (y.length === 1 && y[0]!.value === 0.7 ? [{ ...y[0]!, value: 0.5 }] : y);
+  const splitY = (y: Key<number>[]) => (y.length === 1 && y[0]?.value === 0.7 ? [{ ...y[0], value: 0.5 }] : y);
   return clips.map((clip: { layers?: unknown }) =>
     Array.isArray(clip?.layers)
       ? { ...clip, layers: clip.layers.map((l: { kind?: unknown; y?: Key<number>[] }) => (l?.kind === 'caption' && Array.isArray(l.y) ? { ...l, splitY: splitY(l.y) } : l)) }

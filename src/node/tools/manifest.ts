@@ -1,4 +1,5 @@
 /** tools.json: the third-party binaries and models, with pinned sizes and checksums. */
+import path from 'node:path';
 import { z } from 'zod';
 import manifest from '../../../tools.json' with { type: 'json' };
 
@@ -25,3 +26,6 @@ export function tool(id: string): Tool {
   if (!found) throw new Error(`No tool "${id}" in tools.json`);
   return found;
 }
+
+/** The folder FFmpeg's pinned zip unpacks into: it is named after the build, as the zip is. */
+export const ffmpegBuild = (): string => path.basename(new URL(tool('ffmpeg').url).pathname, '.zip');
