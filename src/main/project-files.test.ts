@@ -122,6 +122,18 @@ describe('project files', () => {
     expect(await files.openProject(file)).toMatchObject({ ok: true, project: { name: 'new' } });
   });
 
+  it('knows when everything being saved is in its file, also when one save fails', async () => {
+    await files.savesWritten();
+    const a = path.join(dir, 'a.rezzo');
+    const gone = path.join(dir, 'no-such-folder', 'b.rezzo');
+    for (picked of [a, gone]) await files.chooseWhereToSave(win, 'x');
+    const failing = files.saveProject(newProject('b'), gone);
+    void files.saveProject(newProject('a'), a);
+    await files.savesWritten();
+    expect(JSON.parse(await readFile(a, 'utf8'))).toMatchObject({ name: 'a' });
+    expect(await failing).toMatchObject({ ok: false, error: 'write-failed' });
+  });
+
   it('opens a recent project after a restart', async () => {
     picked = path.join(dir, 'a.rezzo');
     await files.saveProject(newProject('a'), (await files.chooseWhereToSave(win, 'a'))!);

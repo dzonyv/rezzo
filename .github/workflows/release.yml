@@ -60,7 +60,7 @@ jobs:
             [ -f "$file" ] || { echo "::error::$file is missing"; exit 1; }
           done
           # The list, not `gh release view`: a draft isn't attached to its tag yet.
-          draft=$(gh release list --limit 1000 --json tagName,isDraft --jq "[.[] | select(.tagName == \"$GITHUB_REF_NAME\")][0].isDraft // empty")
+          draft=$(gh release list --limit 1000 --json tagName,isDraft --jq "[.[] | select(.tagName == \"$GITHUB_REF_NAME\")][0].isDraft | values")
           if [ "$draft" = "false" ]; then
             echo "::error::$GITHUB_REF_NAME is already published; its installer stays as people downloaded it. Bump the version instead."
             exit 1

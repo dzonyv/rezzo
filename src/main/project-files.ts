@@ -135,6 +135,11 @@ export async function saveProject(project: unknown, file: string, previous: stri
   }
 }
 
+/** Resolves once no project is being written, whether or not that went well. */
+export async function savesWritten(): Promise<void> {
+  while (saving.size > 0) await Promise.allSettled(saving.values());
+}
+
 async function writeProject(project: unknown, file: string, previous: string | null): Promise<SaveResult> {
   if (path.extname(file).toLowerCase() !== `.${PROJECT_EXTENSION}`) {
     return { ok: false, error: 'write-failed', detail: `not a .${PROJECT_EXTENSION} file` };
