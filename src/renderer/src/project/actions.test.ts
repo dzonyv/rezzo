@@ -510,6 +510,29 @@ describe('opening the project that is already open', () => {
     expect(state().filePath).toBe(B);
   });
 
+  it('lets a running save finish before the window closes, and asks about an edit made meanwhile', async () => {
+    state().load(newProject('a'), A);
+    rename('a2');
+    const finish = holdNextCall();
+    const saving = save(false);
+    await settle();
+    rename('dropped');
+    answerUnsaved('discard');
+    const closing = closeWindow();
+    await settle();
+    const closes = () => invoke.mock.calls.filter(([channel]) => channel === 'app:close').length;
+    expect(closes()).toBe(0);
+    rename('one more');
+    finish({ ok: true, path: A });
+    await saving;
+    await settle();
+    // Not closed over it: the question is there again.
+    expect(closes()).toBe(0);
+    promptStore.getState().unsaved!.answer('discard');
+    await closing;
+    expect(closes()).toBe(1);
+  });
+
   it('loads the file as it is when the changes are dropped', async () => {
     const a = newProject('a');
     disk.set(A, a);

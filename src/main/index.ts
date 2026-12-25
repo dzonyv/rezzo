@@ -14,7 +14,7 @@ import { checkEpisode, chooseEpisode, episodeMediaUrl, episodeThumbnail, importE
 import { handleMediaProtocol, registerMediaScheme } from './media-protocol.ts';
 import { broadcast, handle, trustPagesFrom } from './ipc.ts';
 import {
-  autosave, chooseProjectToOpen, chooseWhereToSave, discardRecovery, openProject, recentProjects, recoveredProjects, saveProject, savesWritten,
+  autosave, chooseProjectToOpen, chooseWhereToSave, discardRecovery, openProject, recentProjects, recoveredProjects, saveProject,
 } from './project-files.ts';
 import { getSettings, updateSettings } from './settings.ts';
 import { cancelTranscription, startTranscription, transcriptionStatus } from './transcription.ts';
@@ -155,12 +155,9 @@ function registerHandlers(): void {
   handle('loudness:levels', (_ctx, source, clip) => clipLevels(source, clip));
 
   handle('app:listening', ({ window }) => void closeListening.add(window));
-  handle('app:close', async ({ window }) => {
+  handle('app:close', ({ window }) => {
     closeApproved.add(window);
-    // "Don't save" is about what came after a save that may still be running, and quitting would cut that one off.
-    // On a disk that doesn't answer, closing the window again no longer waits.
-    await savesWritten();
-    if (!window.isDestroyed()) window.close();
+    window.close();
   });
 }
 

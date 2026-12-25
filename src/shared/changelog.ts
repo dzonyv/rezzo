@@ -25,7 +25,7 @@ export const CHANGELOG: Release[] = [
         "Rezzo now checks the original video before it opens or exports a clip, even one it prepared earlier, so keep the video where the project can find it. After the update, a clip can take longer to open the first time.",
       ],
       sh: [
-        'Čuvanje je sigurnije. Čuvanje koje još traje završi se pre nego što se prozor zatvori, a Rezzo pita i za ono što u međuvremenu izmeniš. Kad se poništavanjem vratiš na sačuvanu verziju, nestane tačka za nesačuvane izmene.',
+        'Čuvanje je sigurnije. Ako je još u toku, Rezzo sačeka da se završi pre nego što zatvori prozor, a pita i za ono što u međuvremenu izmeniš. Kad se poništavanjem vratiš na sačuvanu verziju, nestane tačka za nesačuvane izmene.',
         'Rezzo više ne dozvoljava da izvezeš klip ili sačuvaš naslovnu sliku preko videa ili drugog fajla koji projekat koristi.',
         'Izmene koje poništiš ili odlučiš da ne sačuvaš više se ne nude sledeći put kao nesačuvan rad, a projekat se otvara i čuva i kad spisak nedavnih projekata ne može da se upiše.',
         'Ispravljanje reči jedne za drugom opet radi i kad neku spojiš ili obrišeš, a pomeranje vrlo kratke reči na vremenskoj liniji ne remeti redosled reči.',
