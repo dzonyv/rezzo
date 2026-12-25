@@ -150,7 +150,7 @@ export const en: Text = {
     descriptionUnsigned:
       'The Windows installer, what your computer needs, and how to get past the SmartScreen warning. Rezzo is free and adds no watermark.',
     h1: 'Download Rezzo',
-    lead: 'One installer for Windows. No account, no trial, no paid version.',
+    lead: 'Rezzo turns podcasts and talk shows into vertical clips with captions. One installer for Windows. No account, no trial, no paid version.',
     checksum: "The installer's SHA256 checksum is in the release on GitHub.",
     allReleases: 'All releases',
     needsTitle: 'What you need',

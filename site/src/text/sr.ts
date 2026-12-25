@@ -152,7 +152,7 @@ export const sr = {
     descriptionUnsigned:
       'Instalater za Windows, šta ti treba od računara i kako da prođeš upozorenje SmartScreena. Rezzo je besplatan i nema watermark.',
     h1: 'Preuzmi Rezzo',
-    lead: 'Jedan instalater za Windows. Nema naloga, probnog perioda ni plaćene verzije.',
+    lead: 'Rezzo od podkasta i emisija pravi vertikalne klipove sa titlovima. Jedan instalater za Windows. Nema naloga, probnog perioda ni plaćene verzije.',
     checksum: 'SHA256 zbir instalatera je u izdanju na GitHubu.',
     allReleases: 'Sva izdanja',
     needsTitle: 'Šta ti treba',
