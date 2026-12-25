@@ -82,12 +82,13 @@ export const settleUnsaved = command(async (leave: () => unknown, quitting = fal
         // A copy still being written would turn up after this one is removed.
         await copiesDone();
         await api().invoke('project:discard-recovery', state.project.id, state.filePath);
-        commitActiveField();
         // A save that was running before the answer goes on without the project, but not without the app.
         if (quitting) await savesDone();
         // Saved after all while this waited.
         const savedAfterAll = saving !== last;
         if (savedAfterAll) await savesDone();
+        // Last, as a word can be typed during any of these waits.
+        commitActiveField();
         const now = projectStore.getState();
         if (now.opened !== opened) return false;
         // The answer was about the work there was then. If there's more by now, it's asked again.

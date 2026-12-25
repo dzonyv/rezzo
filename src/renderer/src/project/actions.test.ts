@@ -510,7 +510,10 @@ describe('opening the project that is already open', () => {
     expect(state().filePath).toBe(B);
   });
 
-  it('lets a running save finish before the window closes, and asks about an edit made meanwhile', async () => {
+  it.each([
+    ['an edit made', () => rename('one more')],
+    ['a word still being typed', () => void (doc.activeElement = new HTMLElement(() => rename('typed')))],
+  ])('lets a running save finish before the window closes, and asks about %s meanwhile', async (_what, edit) => {
     state().load(newProject('a'), A);
     rename('a2');
     const finish = holdNextCall();
@@ -522,7 +525,7 @@ describe('opening the project that is already open', () => {
     await settle();
     const closes = () => invoke.mock.calls.filter(([channel]) => channel === 'app:close').length;
     expect(closes()).toBe(0);
-    rename('one more');
+    edit();
     finish({ ok: true, path: A });
     await saving;
     await settle();
