@@ -19,7 +19,7 @@ import { fingerprint } from '../../../src/workers/media/fingerprint.ts';
 import { repoRoot } from '../../shared/paths.ts';
 import { loadEpisode, loadJson, runFile, saveJson, trialDir, type Key, type Run } from './episode.ts';
 import { alone } from './lock.ts';
-import { METHODS, REPEATS, TASKS, type Task } from './rules.ts';
+import { EPISODES, METHODS, REPEATS, TASKS, type Task } from './rules.ts';
 import { keyOf } from './score.ts';
 
 /** Shown before and after the clip, for moving its ends. */
@@ -27,8 +27,9 @@ const ROOM = 20;
 
 const [task, ...names] = process.argv.slice(2) as [Task, ...string[]];
 if (!TASKS.includes(task) || !names.length) throw new Error('usage: node mcp/trial/judge.ts best|subject <episode>...');
+if (names.some((n) => (EPISODES as readonly string[]).includes(n)) && [...names].sort().join() !== EPISODES.join()) throw new Error(`The real episodes are judged together: ${EPISODES.join(' ')}`);
+names.sort(); // one page for the same episodes, whatever order they're given in
 const dir = path.join(trialDir, `judge-${task}-${names.join('-')}`);
-if (await access(path.join(dir, 'key.json')).then(() => true, () => false)) throw new Error(`${dir} is there already`);
 
 interface Clip {
   id: string;
@@ -45,9 +46,11 @@ interface Clip {
   subject: string | null;
   source: string;
 }
-const clips: Clip[] = [];
-const allRuns: Run[] = [];
+/** Holds the lock to the end: cutting the clips would slow down a run beside it. */
 await alone(names, async () => {
+  if (await access(path.join(dir, 'key.json')).then(() => true, () => false)) throw new Error(`${dir} is there already`);
+  const clips: Clip[] = [];
+  const allRuns: Run[] = [];
   for (const name of names) {
     const episode = await loadEpisode(name);
     if ((await fingerprint(episode.source)) !== episode.fingerprint) throw new Error(`The video of "${name}" was changed or replaced`);
@@ -76,53 +79,53 @@ await alone(names, async () => {
       });
     }
   }
-});
 
-/** Random, but with the same moment kept apart for as long as something else is left. */
-const order: Clip[] = [];
-const left = [...clips];
-while (left.length) {
-  const recent = order.slice(-8);
-  const apart = left.filter((c) => !recent.some((r) => r.near === c.near));
-  const from = apart.length ? apart : left;
-  const next = from[randomInt(from.length)]!;
-  order.push(next);
-  left.splice(left.indexOf(next), 1);
-}
-
-const run = promisify(execFile);
-const tools = path.join(repoRoot, 'vendor', 'tools', 'ffmpeg');
-const ffmpeg = path.join(tools, (await readdir(tools)).sort().at(-1)!, 'bin', 'ffmpeg.exe');
-await mkdir(dir, { recursive: true });
-const queue = [...order];
-const cut = async () => {
-  for (let c = queue.shift(); c; c = queue.shift()) {
-    await run(ffmpeg, [
-      ...['-v', 'error', '-y', '-ss', String(c.start - c.from), '-t', String(c.length), '-i', c.source],
-      ...['-map', '0:V:0?', '-map', '0:a:0', '-vf', 'scale=-2:480,format=yuv420p', '-c:v', 'libx264', '-preset', 'ultrafast', '-g', '15', '-c:a', 'aac', '-ac', '2'],
-      ...['-map_metadata', '-1', '-movflags', '+faststart', path.join(dir, `${c.id}.mp4`)],
-    ]);
+  /** Random, but with the same moment kept apart for as long as something else is left. */
+  const order: Clip[] = [];
+  const left = [...clips];
+  while (left.length) {
+    const recent = order.slice(-8);
+    const apart = left.filter((c) => !recent.some((r) => r.near === c.near));
+    const from = apart.length ? apart : left;
+    const next = from[randomInt(from.length)]!;
+    order.push(next);
+    left.splice(left.indexOf(next), 1);
   }
-};
-try {
-  await Promise.all([cut(), cut(), cut()]);
-} catch (e) {
-  await rm(dir, { recursive: true, force: true });
-  throw e;
-}
 
-const id = randomBytes(4).toString('hex');
-const groups = new Map(names.map((n, i) => [n, i]));
-const items = order.map(({ id: clip, from, to, length, near, words, subject, episode }) => ({ id: clip, file: `${clip}.mp4`, from, to, length, near, words, subject, group: groups.get(episode) }));
-// "<" could close the script; what people said goes in as data.
-const json = JSON.stringify({ id, items }).replaceAll('<', '\\u003c');
-const page = await readFile(path.join(import.meta.dirname, 'judge.html'), 'utf8');
-await writeFile(path.join(dir, 'index.html'), page.replace('/*DATA*/null', () => json));
-await saveJson(path.join(dir, 'key.json'), {
-  id,
-  task,
-  episodes: names,
-  runs: allRuns,
-  clips: Object.fromEntries(clips.map((c) => [c.id, { episode: c.episode, start: c.start, end: c.end }])),
-} satisfies Key);
-console.log(`${clips.length} clips, ${(clips.reduce((s, c) => s + c.end - c.start, 0) / 60).toFixed(0)} min of them\nOpen ${path.join(dir, 'index.html')}`);
+  const run = promisify(execFile);
+  const tools = path.join(repoRoot, 'vendor', 'tools', 'ffmpeg');
+  const ffmpeg = path.join(tools, (await readdir(tools)).sort().at(-1)!, 'bin', 'ffmpeg.exe');
+  await mkdir(dir, { recursive: true });
+  const queue = [...order];
+  const cut = async () => {
+    for (let c = queue.shift(); c; c = queue.shift()) {
+      await run(ffmpeg, [
+        ...['-v', 'error', '-y', '-ss', String(c.start - c.from), '-t', String(c.length), '-i', c.source],
+        ...['-map', '0:V:0?', '-map', '0:a:0', '-vf', 'scale=-2:480,format=yuv420p', '-c:v', 'libx264', '-preset', 'ultrafast', '-g', '15', '-c:a', 'aac', '-ac', '2'],
+        ...['-map_metadata', '-1', '-movflags', '+faststart', path.join(dir, `${c.id}.mp4`)],
+      ]);
+    }
+  };
+  try {
+    await Promise.all([cut(), cut(), cut()]);
+  } catch (e) {
+    await rm(dir, { recursive: true, force: true });
+    throw e;
+  }
+
+  const id = randomBytes(4).toString('hex');
+  const groups = new Map(names.map((n, i) => [n, i]));
+  const items = order.map(({ id: clip, from, to, length, near, words, subject, episode }) => ({ id: clip, file: `${clip}.mp4`, from, to, length, near, words, subject, group: groups.get(episode) }));
+  // "<" could close the script; what people said goes in as data.
+  const json = JSON.stringify({ id, items }).replaceAll('<', '\\u003c');
+  const page = await readFile(path.join(import.meta.dirname, 'judge.html'), 'utf8');
+  await writeFile(path.join(dir, 'index.html'), page.replace('/*DATA*/null', () => json));
+  await saveJson(path.join(dir, 'key.json'), {
+    id,
+    task,
+    episodes: names,
+    runs: allRuns,
+    clips: Object.fromEntries(clips.map((c) => [c.id, { episode: c.episode, start: c.start, end: c.end }])),
+  } satisfies Key);
+  console.log(`${clips.length} clips, ${(clips.reduce((s, c) => s + c.end - c.start, 0) / 60).toFixed(0)} min of them\nOpen ${path.join(dir, 'index.html')}`);
+});

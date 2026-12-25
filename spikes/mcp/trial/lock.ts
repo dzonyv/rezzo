@@ -6,23 +6,19 @@ import { EPISODES } from './rules.ts';
 
 const file = path.join(trialDir, 'running.lock');
 
-const alive = (pid: number) => {
-  try {
-    process.kill(pid, 0);
-    return true;
-  } catch {
-    return false;
-  }
-};
-
-/** Runs `work` with the lock when one of the episodes is real; a lock whose process is gone is taken over. */
+/**
+ * Runs `work` with the lock when one of the episodes is real. A lock left by a
+ * process that was killed isn't taken over: two could do that at once.
+ */
 export async function alone<T>(episodes: readonly string[], work: () => Promise<T>): Promise<T> {
   if (!episodes.some((name) => (EPISODES as readonly string[]).includes(name))) return work();
   await mkdir(trialDir, { recursive: true });
-  const holder = Number(await readFile(file, 'utf8').catch(() => '0'));
-  if (holder && alive(holder)) throw new Error(`The trial is running already (process ${holder})`);
-  await rm(file, { force: true });
-  await writeFile(file, String(process.pid), { flag: 'wx' });
+  try {
+    await writeFile(file, String(process.pid), { flag: 'wx' });
+  } catch (e) {
+    if ((e as NodeJS.ErrnoException).code !== 'EEXIST') throw e;
+    throw new Error(`The trial is running already, as process ${await readFile(file, 'utf8').catch(() => '?')}. If that process is gone, delete ${file}`);
+  }
   try {
     return await work();
   } finally {

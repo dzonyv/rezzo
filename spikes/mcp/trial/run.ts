@@ -109,12 +109,12 @@ async function runAll(): Promise<void> {
     .filter((round) => !values.round || Number(values.round) === round)
     .flatMap((round) => order[round - 1]!.map((method) => ({ method, round })))
     .filter(({ method }) => (!values.method || values.method === method) && !(task === 'subject' && method === 'local'));
-  const versions = new Map<Method, string>();
-  for (const { method } of wanted) if (method !== 'local' && !versions.has(method)) versions.set(method, await checkedVersion(method));
 
   for (const { method, round } of wanted) {
     const key = { episode: name!, task: task!, method, round };
     const file = runFile(key);
+    // Before every run: either program can update itself in between.
+    const version = method === 'local' ? null : await checkedVersion(method);
     const startedAt = new Date().toISOString();
     const reserved: Run = { ...key, startedAt, model: '', client: null, ms: 0, failed: 'interrupted', tokens: null, calls: {}, picks: [] };
     await mkdir(path.dirname(file), { recursive: true });
@@ -128,7 +128,7 @@ async function runAll(): Promise<void> {
     }
     let outcome: Outcome;
     try {
-      outcome = method === 'local' ? await local(round) : await assistant(method, versions.get(method)!, sentences);
+      outcome = method === 'local' ? await local(round) : await assistant(method, version!, sentences);
     } catch (e) {
       // Anything else keeps the reservation, and stays "interrupted".
       if (method === 'local' || e instanceof NotStarted) await rm(file);

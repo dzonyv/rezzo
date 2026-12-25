@@ -17,7 +17,8 @@ import { voicedWords } from '../../../src/shared/suggest.ts';
 import { episodeVoicesSchema, heardVoices, piecesOf, VOICES_VERSION } from '../../../src/shared/voices.ts';
 import { fingerprint } from '../../../src/workers/media/fingerprint.ts';
 import { suggestDir, transcriptFile, type SpikeTranscript } from '../../suggest/common.ts';
-import { episodeDir, saveEpisode, type Episode } from './episode.ts';
+import { episodeDir, loadEpisode, saveEpisode, type Episode } from './episode.ts';
+import { EPISODES } from './rules.ts';
 
 const { values, positionals } = parseArgs({
   allowPositionals: true,
@@ -60,6 +61,11 @@ async function fromSession(id: string): Promise<Material> {
 }
 
 const episode: Episode = { name, subject: values.subject ?? null, ...(projectFile ? await fromProject(projectFile) : await fromSession(values.session!)) };
+// One episode under two names would count twice.
+for (const other of (EPISODES as readonly string[]).includes(name) ? EPISODES : []) {
+  const same = await loadEpisode(other).then((e) => e.fingerprint === episode.fingerprint, () => false);
+  if (same) throw new Error(`That's the same video as "${other}"`);
+}
 // Whisper can end the last word a little after the file does.
 episode.words = episode.words.filter((w) => w.start < episode.seconds).map((w) => ({ ...w, end: Math.min(w.end, episode.seconds) }));
 await saveEpisode(episode);

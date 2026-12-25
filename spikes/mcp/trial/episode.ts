@@ -1,6 +1,7 @@
 /** What the trial keeps about an episode, outside the repo: <REZZO_MCP>/trial/<name>/. */
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { mkdir, readFile } from 'node:fs/promises';
 import path from 'node:path';
+import { writeFileAtomic } from '../../../src/node/files.ts';
 import type { VoicedWord } from '../../../src/shared/suggest.ts';
 import { sentencesOf, type Sentence } from '../../../src/shared/suggest.ts';
 import { mcpDir } from '../answers.ts';
@@ -65,7 +66,7 @@ export function episodeDir(name: string): string {
 
 export async function saveJson(file: string, value: unknown): Promise<void> {
   await mkdir(path.dirname(file), { recursive: true });
-  await writeFile(file, JSON.stringify(value, null, 1));
+  await writeFileAtomic(file, JSON.stringify(value, null, 1));
 }
 
 export async function loadJson<T>(file: string): Promise<T> {

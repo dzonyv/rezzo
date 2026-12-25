@@ -135,13 +135,16 @@ test('the real episodes are worked on by one process at a time', async () => {
     const script = `import { alone } from ${JSON.stringify(pathToFileURL(path.join(import.meta.dirname, 'lock.ts')).href)};
       const second = (names) => alone(names, async () => 'ran').catch((e) => e.message);
       console.log(JSON.stringify([await alone(['a'], () => second(['b'])), await alone(['a'], () => second(['dry'])), await second(['a'])]));`;
-    const at = (text: string) => writeFile(path.join(dir, 'trial', 'running.lock'), text);
-    const ask = async () => JSON.parse((await promisify(execFile)(process.execPath, ['--input-type=module', '-e', script], { env: { ...process.env, REZZO_MCP: dir } })).stdout) as string[];
+    const ask = async (code = script) => JSON.parse((await promisify(execFile)(process.execPath, ['--input-type=module', '-e', code], { env: { ...process.env, REZZO_MCP: dir } })).stdout) as string[];
     const free = await ask();
     assert.match(free[0]!, /running already/);
     assert.deepEqual(free.slice(1), ['ran', 'ran']);
-    await at('999999999'); // its process is gone
-    assert.equal((await ask())[2], 'ran');
+    // Ten at once, each holding it for a moment: exactly one gets it.
+    const race = script.slice(0, script.indexOf('const second')) + `console.log(JSON.stringify(await alone(['a'], () => new Promise((r) => setTimeout(r, 3000, 'ran'))).catch((e) => e.message)));`;
+    const all = await Promise.all(Array.from({ length: 10 }, () => ask(race)));
+    assert.equal(all.filter((s) => String(s) === 'ran').length, 1);
+    await writeFile(path.join(dir, 'trial', 'running.lock'), '999999999'); // left behind
+    assert.match(String(await ask(race)), /delete .*running\.lock/);
   } finally {
     await rm(dir, { recursive: true, force: true });
   }
