@@ -1,0 +1,72 @@
+/** What an assistant is asked, and how its answer compares with what was planted. */
+import { keptLength } from '../../../src/shared/skips.ts';
+import type { Assignment, FinishRun, Verdict } from './files.ts';
+import type { FinishClip } from './material.ts';
+import { PROBLEMS, type Problem } from './rules.ts';
+
+const MEANS: Record<Problem, string> = {
+  covers_face: 'it covers the face of the person talking',
+  hides_captions: 'the captions can\'t be read because of it',
+  wrong_moment: 'the picture belongs to other words than the ones said while it\'s up',
+  outside_picture: 'part of it is outside the picture',
+  unreadable: 'its text can\'t be read',
+  other: 'anything else that has to be fixed',
+};
+
+export function prompt({ clips }: Pick<Assignment, 'clips'>, tools: FinishRun['tools'], captions: readonly boolean[]): string {
+  const list = clips.map((clip, i) =>
+    [
+      `Clip ${i + 1}, ${keptLength(clip).toFixed(1)} s long, ${captions[i] ? 'with captions' : 'without captions, which is how it should be'}:`,
+      ...clip.inserts.map((insert) => `- ${insert.id}: ${insert.kind}, ${insert.start.toFixed(1)}-${insert.end.toFixed(1)} s`),
+    ].join('\n'),
+  );
+  const have = { both: 'get_frames shows what a clip looks like and get_words gives the words with their times', frames: 'get_frames shows what a clip looks like', words: 'get_words gives the words with their times' }[tools];
+  return `Two short vertical clips were cut from a talk in Bosnian and finished: titles and pictures were put over the video. Before they're published, check every one of these inserts. Times are seconds in the finished clip.
+
+${list.join('\n\n')}
+
+Use the rezzo tools: ${have}. Look at every insert while it's up, a moment after it starts, since most of them fade or pop in.
+
+An insert is wrong only if it would have to be fixed before publishing. How good it looks is a matter of taste and doesn't count. What can be wrong:
+${PROBLEMS.map((p) => `- ${p}: ${MEANS[p]}`).join('\n')}
+
+When you're done, reply with JSON only, with every insert in it once and null for one that's fine:
+{"inserts":[{"id":"A","problem":null},{"id":"B","problem":"other"}]}`;
+}
+
+/** The verdicts in the reply, or why it isn't an answer: each insert has to be there once, with a known problem or null. */
+export function readVerdicts(reply: string, ids: readonly string[]): { verdicts: Verdict[] } | { bad: string } {
+  const from = reply.lastIndexOf('{"inserts"') >= 0 ? reply.lastIndexOf('{"inserts"') : reply.search(/\{\s*"inserts"/);
+  const to = reply.lastIndexOf('}');
+  if (from < 0 || to < from) return { bad: 'no JSON in the reply' };
+  let inserts: unknown;
+  try {
+    inserts = (JSON.parse(reply.slice(from, to + 1)) as { inserts?: unknown }).inserts;
+  } catch {
+    return { bad: 'the JSON can\'t be read' };
+  }
+  if (!Array.isArray(inserts)) return { bad: 'no list of inserts' };
+  const verdicts = inserts.map((v: Partial<Verdict> | null) => ({ id: String(v?.id), problem: v?.problem === undefined ? undefined : v.problem }));
+  if (verdicts.map((v) => v.id).sort().join() !== [...ids].sort().join()) return { bad: 'not every insert once' };
+  if (!verdicts.every((v) => v.problem === null || PROBLEMS.includes(v.problem as Problem))) return { bad: 'an unknown problem' };
+  return { verdicts: verdicts as Verdict[] };
+}
+
+export interface Score {
+  /** Planted mistakes found, with what's wrong said right. */
+  found: string[];
+  missed: string[];
+  /** Inserts that are fine, called wrong. */
+  falseAlarms: string[];
+  /** All of it right. */
+  right: boolean;
+}
+
+export function score(verdicts: readonly Verdict[], clips: readonly FinishClip[]): Score {
+  const said = new Map(verdicts.map((v) => [v.id, v.problem]));
+  const inserts = clips.flatMap((c) => c.inserts);
+  const found = inserts.filter((i) => i.problem && said.get(i.id) === i.problem).map((i) => i.id);
+  const missed = inserts.filter((i) => i.problem && said.get(i.id) !== i.problem).map((i) => i.id);
+  const falseAlarms = inserts.filter((i) => !i.problem && said.get(i.id) !== null).map((i) => i.id);
+  return { found, missed, falseAlarms, right: missed.length === 0 && falseAlarms.length === 0 };
+}
