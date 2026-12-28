@@ -165,6 +165,7 @@ Can an assistant tell what's wrong with a finished clip? It gets two tools that 
 ```
 npm run build                                  # at the root: the clips are made in the app in out/
 node mcp/finish/prepare.ts practice            # and real
+node mcp/trial/isolation.ts                    # once for each version of Claude Code and Codex, also after an update
 node mcp/finish/run.ts claude practice         # and codex; as often as you like
 node mcp/finish/freeze.ts                      # once, before the first real run
 node mcp/finish/run.ts claude real             # and codex; three runs, made once
