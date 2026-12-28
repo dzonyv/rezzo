@@ -105,7 +105,7 @@ People who already use Claude, Codex or another assistant that speaks MCP could 
 - **How it connects.** The assistant starts a small stdio program that comes with Rezzo. It reaches the main process through a named pipe with a token, main checks permissions and files and passes the call to the page, and the page runs the same functions the buttons do. No HTTP port, because any website open in a browser could try to reach it.
 - **One renderer, one copy of the app.** The bridge never writes a .rezzo file, and there's no second program without Electron: export and auto framing need the page and its WebGL renderer.
 - **Edits.** Each call names the project it's for by an id made anew every time a project is opened, and is refused once another one is open, also after waiting. The project's own id isn't enough, because a copy made with Save As keeps it. Saving under a different path also invalidates outstanding calls. The transcript and each clip get a revision of their own, so the user's work on one clip doesn't make a call about another one stale. A stale call is refused and the assistant reads again. A group of changes is checked first and then applied whole, as one undo step, or not at all. Each call has an id, so one sent twice doesn't make everything twice. A call that arrives while the user is dragging or typing waits, and is checked again before it runs. The wait has a limit: after about half a minute the call is refused, nothing is changed, and the assistant is told the user is still editing.
-- **Files.** Only the folders the user picked in the settings: one for exports, and the ones episodes may be opened from. An export never replaces a file, even one that appears while it's rendering; today the last rename would.
+- **Files.** Only the folders the user picked in the settings: one for exports, and the ones episodes and files for layers may be opened from. An export never replaces a file, even one that appears while it's rendering; today the last rename would.
 - **What's in the material is data.** Nothing said in a transcript or written in a file name can allow an action.
 
 ### The trial
@@ -145,9 +145,9 @@ Finding pauses and auto framing work only on the open clip today. Auto framing i
 3. The trial. **This is where it's decided whether the rest happens.** The prototype for the first two tasks is ready; next are three real episodes.
 4. The bridge, permissions and reading: the project, the clips, search, and the transcript in parts, as numbered sentences, with times, or word by word. Word times come both in the episode and in the finished clip, after its cuts.
 5. Looking at the open clip: one frame, a sheet of frames with their times, from the source and from the result, and a check that text stays inside the platforms' safe zones. Pictures of the result come from the same renderer as the export. Movement and sound are checked by the user, in Rezzo.
-6. Layers on the open clip: adding files from the folders the user picked, placing images, videos, text, effects and sounds, keyframes, green screen, and framing. The copy before the first change comes with this step, since it's the first one that edits.
+6. Layers on the open clip: adding files from the folders the user picked, placing images, videos, Lottie animations, text, effects and sounds, entrance, exit and loop animations, keyframes, green screen, and framing. The copy before the first change comes with this step, since it's the first one that edits. Until step 8 there's only the mode that edits.
 7. Exporting the open clip, with progress and a way to cancel.
-8. Making several clips at once, proposals, corrections, trimming.
+8. Making several clips at once, corrections, trimming, and the mode that only proposes, for layers too.
 9. Preparing clips that aren't open. The next step needs it.
 10. Pictures, layers, pauses and auto framing for clips that aren't open.
 11. Caption styles, titles and covers, with the templates there are.
