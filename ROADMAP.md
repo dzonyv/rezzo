@@ -126,7 +126,9 @@ Each task gets a token budget set beforehand. Where the client reports token usa
 
 Also written down: tokens, number of calls, errors and waiting time. It answers two technical questions as well: whether the installed Rezzo.exe can run the bridge itself, so nobody needs Node, and how much of a long transcript can be read at once. The report has only totals, as with every test on real footage.
 
-It goes ahead if, on repeated tries, one common task takes at least a third less time in all, checking and fixing included, or comes out better in the same time when judged blind. Otherwise it stops here.
+It goes ahead if, on repeated tries, one common task takes at least a third less time in all, checking and fixing included, or comes out better in the same time when judged blind. Otherwise it stops here, with one exception.
+
+**Finishing a clip counts on its own.** The trial is about picking clips, and the clip Claude finished on 2026-12-28 was about something else: titles, pictures and layers on a clip that was already chosen. So it was decided that day, before any result, that if the assistants turn out no better at picking but good at finishing, the work goes on. Two things have to hold: they pass the finishing check in [spikes/README.md](spikes/README.md), which only asks whether they notice what's wrong with a clip, and then finishing two or three real clips with an assistant saves the maintainer time. How much time is enough is written down before that comparison. Both Claude and Codex passed the check the same day ("Finishing check for AI assistants" in [spikes/REPORT.md](spikes/REPORT.md)), so the real clips are what's left.
 
 ### Preparing clips that aren't open
 
@@ -142,7 +144,7 @@ Finding pauses and auto framing work only on the open clip today. Auto framing i
 
 1. The picture check. ✓
 2. Items 6–9 and 13 in [docs/review-follow-ups.md](docs/review-follow-ups.md): the transcript and undo bugs an assistant would run into, and full paths in the log. ✓
-3. The trial. **This is where it's decided whether the rest happens.** The prototype for the first two tasks is ready; next are three real episodes.
+3. The trial. **This is where it's decided whether the rest happens.** The prototype for the first two tasks is ready; next are three real episodes. The finishing check beside it is done, and both assistants passed.
 4. The bridge, permissions and reading: the project, the clips, search, and the transcript in parts, as numbered sentences, with times, or word by word. Word times come both in the episode and in the finished clip, after its cuts.
 5. Looking at the open clip: one frame, a sheet of frames with their times, from the source and from the result, and a check that text stays inside the platforms' safe zones. Pictures of the result come from the same renderer as the export. Movement and sound are checked by the user, in Rezzo.
 6. Layers on the open clip: adding files from the folders the user picked, placing images, videos, Lottie animations, text, effects and sounds, entrance, exit and loop animations, keyframes, green screen, and framing. The copy before the first change comes with this step, since it's the first one that edits. Until step 8 there's only the mode that edits.

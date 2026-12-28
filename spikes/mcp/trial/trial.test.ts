@@ -76,6 +76,9 @@ test('a call refused for its arguments is a try too', () => {
   assert.equal(timesAsked(codex, 'rezzo', 'create_clips'), 1);
   assert.equal(began(codex), true);
   assert.equal(began([{ type: 'thread.started' }, { type: 'turn.started' }]), false);
+  const signedOut: Event = { type: 'assistant', message: { id: '2', model: '<synthetic>', usage: {}, content: [{ type: 'text', text: 'Not logged in · Please run /login' }] } };
+  assert.equal(began([{ type: 'system', subtype: 'init' }, signedOut]), false);
+  assert.equal(began([...claude, signedOut]), true); // stopped halfway: that was a run
 });
 
 const run = (method: Method, episode: string, round: number, ms = 60_000, failed: string | null = null): Run => ({

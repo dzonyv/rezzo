@@ -8,7 +8,7 @@ export interface Event {
   tools?: string[];
   result?: string;
   usage?: Record<string, unknown>;
-  message?: { id: string; content: { type: string; name?: string; text?: string }[]; usage: Record<string, number> };
+  message?: { id: string; model?: string; content: { type: string; name?: string; text?: string }[]; usage: Record<string, number> };
   item?: { type: string; text?: string; tool?: string; server?: string };
 }
 
