@@ -761,3 +761,32 @@ The trial's parts have 12,000 characters. The real tool could go to about 30,000
 These ran side by side, so the times are only rough. Both assistants kept to 15–90 s at the first try, every time. In the first go, 3 of the local model's five clips hit the reference moments from "Suggesting clips" in both rounds, 5 of Claude's and 4 of Codex's. That isn't a result: a Claude model marked the reference, and nobody watched the clips. Asked for a subject that hardly comes up, both made no clips instead of making some up, so that task now takes fewer than five.
 
 Waiting is a small part of the whole: watching five clips takes several minutes whoever picked them. So an assistant can hardly pass by being a third faster; it has to find better clips.
+
+## Finishing check for AI assistants (2026-12-28)
+
+Can an assistant tell what's wrong with a finished clip from the words with their times and some frames? What was asked, and the rules set beforehand, are in [README.md](README.md#finishing-check-for-ai-assistants-mcp). Two clips from an openly licensed video had six titles and pictures on them, three of them placed wrong on purpose: over the face, over the captions, and shown at the wrong words.
+
+**Both pass.** Every run found all three mistakes, gave the right reason for each, and flagged nothing else.
+
+| Assistant | Right runs | Time | Tokens in all | Written |
+|---|---|---|---|---|
+| Claude Code 2.1.358, Opus 5.6, medium | 3 of 3 | 8–9 s | 12,400–13,700 | about 600 |
+| Codex CLI 0.180.0, gpt-6.3-astra, medium | 3 of 3 | 21–23 s | 33,700–40,800 | about 400 |
+
+The three runs of one assistant went side by side, and both assistants at once, so the times are rough. Each run read the words of both clips once. Claude looked at two or three pictures of seven to nine frames, Codex at three of four to eight.
+
+**It takes both tools.** One more run each with only one of them, not counted:
+
+- With frames only, both found the title over the face and the hidden captions, and both called the picture at the wrong words fine. Neither said it couldn't tell, though they were asked for JSON only. That clip has no captions, so nothing in the frames shows what's being said.
+- With words only, both said they couldn't check anything without seeing the video. Claude gave no answer in the form asked for. Codex marked every insert as not verified, and also looked for other tools, so its run counts as failed.
+
+So the real tool shouldn't return pictures of a clip without saying what's said at those moments, or an assistant can pass a picture it had no way to check.
+
+**The preview shows what the export does.** At 28 moments in the real clips, on both sides of every cut and every insert's start and end, the same frame came out in both, at most 1.9 levels of 255 different on average. In the practice clips it was 27 moments and 0.9 levels. A tool can draw frames from the open clip without exporting it first.
+
+Two things came up while the clips were being made:
+
+- **Words can change while the project is open.** Each time Rezzo works out the voices, it checks which words should be ekavian and rewrites those that aren't. After an ordinary transcription there's usually nothing left to change, but there can be when a voice has its own setting. Here the project was put together by a script, with the words as Whisper wrote them, and a caption changed between the preview and the export. An assistant can be left with old text the same way, so the tools that change something have to notice that the words aren't the ones it read.
+- **Whisper gives many words no length:** 42 of the 84 words in the real clips. Measured by how much of it plays, such a word always looks cut. It has to go by where it starts.
+
+What this doesn't show: three planted mistakes in two short clips are few and plain, each up for two to three seconds, with one person facing the camera. A Claude model made the clips and gpt-6.3-astra reviewed them. The runs themselves started without any of that, but the mistakes are ones these two models thought of. And nobody was asked to fix anything. Whether finishing with an assistant saves time is measured next, on two or three real clips.
