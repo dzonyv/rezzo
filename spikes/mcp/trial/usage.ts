@@ -50,5 +50,9 @@ export function timesAsked(events: readonly Event[], server: string, tool: strin
   return times;
 }
 
-/** Whether the model got to do anything: before that, a failure (signed out, no network) isn't its fault. */
-export const began = (events: readonly Event[]): boolean => events.some((e) => e.type === 'assistant' || e.type.startsWith('item.'));
+/**
+ * Whether the model got to do anything: before that, a failure (signed out, no
+ * network) isn't its fault. Claude Code reports those as a message from the
+ * assistant too, with <synthetic> for its model.
+ */
+export const began = (events: readonly Event[]): boolean => events.some((e) => (e.type === 'assistant' && e.message?.model !== '<synthetic>') || e.type.startsWith('item.'));
