@@ -143,16 +143,19 @@ Finding pauses and auto framing work only on the open clip today. Auto framing i
 1. The picture check. ✓
 2. Items 6–9 and 13 in [docs/review-follow-ups.md](docs/review-follow-ups.md): the transcript and undo bugs an assistant would run into, and full paths in the log. ✓
 3. The trial. **This is where it's decided whether the rest happens.** The prototype for the first two tasks is ready; next are three real episodes.
-4. The bridge, permissions and reading: the project, the clips, search, and the transcript in parts, as numbered sentences, with times, or word by word.
-5. Making several clips at once, proposals, corrections, trimming, the copy before the first change.
-6. Preparing clips that aren't open. The next two steps need it.
-7. Looking at the result: one frame, a sheet of frames with their times, and a check that text stays inside the platforms' safe zones. Pictures come from the same renderer as the export. Movement and sound are checked by the user, in Rezzo.
-8. Pauses and auto framing for clips that aren't open.
-9. Caption styles, titles and covers, with the templates there are.
-10. Setting it up: an .mcpb file for Claude Desktop, instructions for Claude Code and Codex, texts in both languages, README and the site. **The first version for other people.**
-11. Transcription and exporting several clips, with progress and a way to cancel, by the same rule as every other long job. Only an episode without a transcript can be transcribed, and Rezzo refuses the call itself: a new transcript would replace the user's corrections, and it clears undo. This is checked both before transcription starts and before its result is applied.
-12. In the background: when Rezzo isn't running, the bridge starts it with a hidden window, and it quits after a few idle minutes. A tray icon shows it's working and can stop it. It saves the project by itself, and opening Rezzo shows that same window with the project it's working on. To check first: that export and auto framing are as fast and come out the same in a window that's never shown. Updating and quitting wait for the work or stop it.
-13. Finer control of the look: layers, animation, keyframes. How much of it depends on what people turn out to ask for.
+4. The bridge, permissions and reading: the project, the clips, search, and the transcript in parts, as numbered sentences, with times, or word by word. Word times come both in the episode and in the finished clip, after its cuts.
+5. Looking at the open clip: one frame, a sheet of frames with their times, from the source and from the result, and a check that text stays inside the platforms' safe zones. Pictures of the result come from the same renderer as the export. Movement and sound are checked by the user, in Rezzo.
+6. Layers on the open clip: adding files from the folders the user picked, placing images, videos, text, effects and sounds, keyframes, green screen, and framing. The copy before the first change comes with this step, since it's the first one that edits.
+7. Exporting the open clip, with progress and a way to cancel.
+8. Making several clips at once, proposals, corrections, trimming.
+9. Preparing clips that aren't open. The next step needs it.
+10. Pictures, layers, pauses and auto framing for clips that aren't open.
+11. Caption styles, titles and covers, with the templates there are.
+12. Setting it up: an .mcpb file for Claude Desktop, instructions for Claude Code and Codex, texts in both languages, README and the site. **The first version for other people.**
+13. Transcription and exporting several clips, by the same rule as every other long job. Only an episode without a transcript can be transcribed, and Rezzo refuses the call itself: a new transcript would replace the user's corrections, and it clears undo. This is checked both before transcription starts and before its result is applied.
+14. In the background: when Rezzo isn't running, the bridge starts it with a hidden window, and it quits after a few idle minutes. A tray icon shows it's working and can stop it. It saves the project by itself, and opening Rezzo shows that same window with the project it's working on. To check first: that export and auto framing are as fast and come out the same in a window that's never shown. Updating and quitting wait for the work or stop it.
+
+Steps 5 to 7 were moved up on 2026-12-28. Claude finished a real clip by editing a copy of the project file, with no bridge, and those were the things it needed. It caught two of its own mistakes only by looking at frames of the export, so pictures come before layers.
 
 ### In the editor first
 
