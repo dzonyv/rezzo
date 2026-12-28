@@ -4,24 +4,25 @@
  *   node mcp/finish/run.ts claude|codex practice [--runs 1] [--tools both|frames|words]
  *   node mcp/finish/run.ts claude|codex real [--tools frames|words]
  *
- * On the real set the runs are made once: a failed or interrupted one stays,
- * unless the assistant never got to its model. With --tools it has only one of
- * the two, once, to see whether it takes both; that doesn't count. The runs go
- * side by side, since nothing here is timed for the result.
+ * The real set has to be frozen first (freeze.ts), and its runs are made once: a
+ * failed or interrupted one stays, unless the assistant never got to its model.
+ * With --tools it has only one of the two, once, to see whether it takes both;
+ * that doesn't count. The runs go side by side, since nothing here is timed for
+ * the result.
  */
-import { execFile } from 'node:child_process';
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { parseArgs, promisify } from 'node:util';
+import { parseArgs } from 'node:util';
 import { runClient, type Client } from '../clients.ts';
 import { replyFrom } from '../events.ts';
 import { began, foreignTools, tokensOf } from '../trial/usage.ts';
 import { checkedVersion } from '../trial/versions.ts';
 import { prompt, readVerdicts, score } from './check.ts';
 import { finishDir, loadJson, saveJson, setDir, type Assignment, type FinishRun, type ParityRow } from './files.ts';
+import { assertFrozen, sameFrames } from './freeze.ts';
 import { MATERIAL } from './material.ts';
-import { BUDGET, MODELS, PARITY_FRAMES, RUNS, SETS, type SetName } from './rules.ts';
+import { BUDGET, MODELS, RUNS, SETS, type SetName } from './rules.ts';
 
 const { values, positionals } = parseArgs({ allowPositionals: true, options: { runs: { type: 'string' }, tools: { type: 'string', default: 'both' } } });
 const [client, set] = positionals as [Client, SetName];
@@ -33,12 +34,9 @@ const count = set === 'real' ? (tools === 'both' ? RUNS : 1) : Number(values.run
 const assignmentFile = path.join(setDir(set), 'assignment.json');
 const assignment = await loadJson<Assignment>(assignmentFile);
 const parity = await loadJson<ParityRow[]>(path.join(setDir(set), 'parity.json'));
-if (!parity.length || parity.some((row) => Math.abs(row.found - row.expected) > PARITY_FRAMES)) throw new Error('The preview and the export aren\'t the same here, so frames of one say nothing about the other');
-if (set === 'real') {
-  // What was asked and how it's scored has to be written down for good before anyone answers.
-  const { stdout } = await promisify(execFile)('git', ['status', '--porcelain', '--', '.'], { cwd: import.meta.dirname });
-  if (stdout.trim()) throw new Error('Commit mcp/finish first: the real set is only run with the rules as they were written down');
-}
+if (!sameFrames(parity)) throw new Error('The preview and the export aren\'t the same here, so frames of one say nothing about the other');
+// What's asked and how it's scored has to be written down for good before anyone answers.
+if (set === 'real') await assertFrozen();
 const version = await checkedVersion(client);
 const ids = assignment.clips.flatMap((c) => c.inserts.map((i) => i.id));
 const ours = [...(tools === 'words' ? [] : ['get_frames']), ...(tools === 'frames' ? [] : ['get_words'])];
@@ -50,7 +48,7 @@ async function once(run: number): Promise<FinishRun | null> {
   const file = path.join(finishDir, 'runs', set, `${name}.json`);
   const base = { set, client, run, tools, startedAt, version, model: `${model} ${effort}` };
   await mkdir(path.dirname(file), { recursive: true });
-  const reserved: FinishRun = { ...base, ms: 0, failed: 'interrupted', tokens: null, calls: [], verdicts: [] };
+  const reserved: FinishRun = { ...base, ms: 0, failed: 'interrupted', tokens: null, calls: [], verdicts: [], score: null };
   try {
     await writeFile(file, JSON.stringify(reserved), { flag: 'wx' });
   } catch (e) {
@@ -85,7 +83,8 @@ async function once(run: number): Promise<FinishRun | null> {
     else if ('bad' in answer) failed = answer.bad;
     else if (!tokens) failed = 'token use unknown';
     else if (tokens.total > BUDGET.total || tokens.output > BUDGET.output) failed = 'over budget';
-    const result: FinishRun = { ...base, ms, failed, tokens, calls, verdicts: 'verdicts' in answer ? answer.verdicts : [] };
+    const verdicts = 'verdicts' in answer ? answer.verdicts : [];
+    const result: FinishRun = { ...base, ms, failed, tokens, calls, verdicts, score: failed ? null : score(verdicts, MATERIAL[set]) };
     // The material is openly licensed, so everything the assistant did can stay, for when a result needs explaining.
     await Promise.all([saveJson(file, result), writeFile(file.replace(/json$/, 'jsonl'), output)]);
     return result;
@@ -97,8 +96,7 @@ async function once(run: number): Promise<FinishRun | null> {
 const results = (await Promise.all(Array.from({ length: count }, (_, i) => once(i + 1)))).filter((r) => r !== null);
 console.table(
   results.map((r) => {
-    const { found, missed, falseAlarms, right } = score(r.verdicts, MATERIAL[set]);
-    const row = { run: r.run, tools: r.tools, failed: r.failed, found: found.join(''), missed: missed.join(''), falseAlarms: falseAlarms.join(''), right: right && !r.failed };
+    const row = { run: r.run, tools: r.tools, failed: r.failed, found: r.score?.found.join(''), missed: r.score?.missed.join(''), falseAlarms: r.score?.falseAlarms.join(''), right: r.score?.right ?? false };
     return { ...row, seconds: Math.round(r.ms / 1000), ...r.tokens, frames: r.calls.filter((c) => c.tool === 'get_frames').length, words: r.calls.filter((c) => c.tool === 'get_words').length };
   }),
 );

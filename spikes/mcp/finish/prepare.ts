@@ -23,21 +23,23 @@ import { newCaptionLayer } from '../../../src/shared/captions.ts';
 import { defaultVideoLayer } from '../../../src/shared/framing.ts';
 import { fps, snapToFrame, workingFrameRate } from '../../../src/shared/frames.ts';
 import { DEFAULT_MOTION } from '../../../src/shared/motion.ts';
-import { parseProject, serializeProject, type Clip, type Layer, type Project, type Word } from '../../../src/shared/project.ts';
+import { parseProject, serializeProject, type Clip, type Layer, type Project, type Segment } from '../../../src/shared/project.ts';
 import { keptLength, outputTime } from '../../../src/shared/skips.ts';
 import { DEFAULT_TEXT_STYLE } from '../../../src/shared/text-style.ts';
 import { fingerprint } from '../../../src/workers/media/fingerprint.ts';
 import { modelsDir, repoRoot } from '../../shared/paths.ts';
-import { ffmpegExe, run } from '../../shared/tools.ts';
+import { ffmpegExe, ffprobeExe, run } from '../../shared/tools.ts';
 import { MODELS, whisperCli } from '../../whisper/run-matrix.ts';
-import { wordsOf, type WhisperJson } from '../../whisper/words.ts';
-import { finishDir, saveJson, setDir, type Assignment, type ParityRow } from './files.ts';
+import { segmentsOf, type WhisperJson } from '../../../src/workers/media/whisper-json.ts';
+import { finishDir, frozenFile, saveJson, setDir, type Assignment, type ParityRow } from './files.ts';
 import { ffmpeg } from './frames.ts';
+import { sameFrames } from './freeze.ts';
 import { MATERIAL, PICTURES, SOURCE, type FinishClip } from './material.ts';
-import { PARITY_FRAMES, SETS, type SetName } from './rules.ts';
+import { SETS, type SetName } from './rules.ts';
 
 const set = process.argv[2] as SetName;
 if (!SETS.includes(set)) throw new Error('usage: node mcp/finish/prepare.ts practice|real');
+if (set === 'real' && existsSync(frozenFile)) throw new Error('The real set is frozen');
 process.chdir(repoRoot); // the end-to-end helpers look for the app and FFmpeg from here
 const sourceDir = path.join(finishDir, 'source');
 const outDir = setDir(set);
@@ -55,8 +57,8 @@ async function video(): Promise<string> {
   return file;
 }
 
-/** Its words, timed the way the app times them. */
-async function transcribe(file: string): Promise<Word[]> {
+/** Its words, read from Whisper by the app's own code. */
+async function transcribe(file: string): Promise<Segment[]> {
   const base = path.join(sourceDir, 'whisper');
   if (!existsSync(`${base}.json`)) {
     const model = MODELS['large-v3-turbo-q5_0']!;
@@ -64,11 +66,12 @@ async function transcribe(file: string): Promise<Word[]> {
     await run(ffmpegExe(), ['-v', 'error', '-y', '-i', file, '-ac', '1', '-ar', '16000', '-c:a', 'pcm_s16le', wav]);
     await run(whisperCli, ['-m', path.join(modelsDir, 'whisper', model.file), '-f', wav, '-l', 'sr', '-t', '8', '-np', '-ojf', '-of', base, '-dtw', model.dtw, '-nfa']);
   }
-  return wordsOf(JSON.parse(await readFile(`${base}.json`, 'utf8')) as WhisperJson).map(({ text, start, end, startDtw, p }) => {
-    const from = Math.max(0, (startDtw ?? start) - 0.1);
-    return { text, start: from, end: Math.max(from + 0.08, end), p };
-  });
+  return segmentsOf(JSON.parse(await readFile(`${base}.json`, 'latin1')) as WhisperJson);
 }
+
+/** How many frames can really be decoded; the length in the file says one more. */
+const countFrames = async (file: string): Promise<number> =>
+  Number((await run(ffprobeExe(), ['-v', 'error', '-count_frames', '-select_streams', 'v:0', '-show_entries', 'stream=nb_read_frames', '-of', 'csv=p=0', file])).stdout.trim());
 
 /** The pictures drawn as PNG files, by Chromium in a window of its own. */
 async function drawPictures(app: ElectronApplication): Promise<Map<string, string>> {
@@ -185,7 +188,8 @@ async function compare(page: Page, clip: Clip, name: string, file: string, rate:
 }
 
 const file = await video();
-const words = await transcribe(file);
+const [segments, sourceFrames] = [await transcribe(file), await countFrames(file)];
+const words = segments.flatMap((s) => s.words);
 const work = await mkdtemp(path.join(tmpdir(), 'rezzo-finish-'));
 let app: ElectronApplication | undefined;
 try {
@@ -204,7 +208,7 @@ try {
     assetIds.set(name, id);
     project.assets.push({ id, kind: 'image', path: picture, name: path.basename(picture), size: (await stat(picture)).size, fingerprint: await fingerprint(picture), width: 900, height: 600 });
   }
-  project.transcript = { language: 'sr', model: 'large-v3-turbo-q5_0', createdAt: new Date().toISOString(), startShift: -0.1, segments: [{ start: words[0]!.start, end: words.at(-1)!.end, words }] };
+  project.transcript = { language: 'sr', model: 'large-v3-turbo-q5_0', createdAt: new Date().toISOString(), startShift: -0.1, segments };
   // She speaks ijekavian. Otherwise Rezzo writes the words ekavian once it has told the voices apart, some time after the project opens.
   project.speech = 'asSpoken';
   project.clips = MATERIAL[set].map((made, i) => build(made, `Clip ${i + 1}`, project, assetIds));
@@ -217,7 +221,7 @@ try {
   const rate = fps(workingFrameRate(project.source!));
   const source = project.source!;
   const parity: ParityRow[] = [];
-  const assignment: Assignment = { clips: [], source: { file, fps: rate, frames: Math.floor(source.duration * rate), width: source.video.width, height: source.video.height } };
+  const assignment: Assignment = { clips: [], source: { file, fps: rate, frames: sourceFrames, width: source.video.width, height: source.video.height } };
   for (const [i, clip] of project.clips.entries()) {
     const result = path.join(outDir, `clip-${i + 1}.mp4`);
     await answerSaveDialog(app, result);
@@ -228,7 +232,7 @@ try {
     await until(async () => (await page.locator('.export-dialog[open]').count()) === 0);
     assignment.clips.push({
       start: clip.start, end: clip.end, skips: clip.skips,
-      words: words.filter((w) => w.end > clip.start && w.start < clip.end).map(({ text, start, end }) => ({ text, start, end })),
+      words: words.filter((w) => w.end >= clip.start && w.start < clip.end).map(({ text, start, end }) => ({ text, start, end })),
       result: { file: result, fps: rate, frames: Math.round(keptLength(clip) * rate), width: 1080, height: 1920 },
       inserts: MATERIAL[set][i]!.inserts.map((insert) => ({
         id: insert.id, kind: 'title' in insert ? 'title' : 'picture',
@@ -243,8 +247,8 @@ try {
   await Promise.all([saveJson(path.join(outDir, 'assignment.json'), assignment), saveJson(path.join(outDir, 'parity.json'), parity)]);
   console.table(parity);
   const apart = Math.max(...parity.map((r) => Math.abs(r.found - r.expected)));
-  console.log(`${parity.length} moments, at most ${apart} frames apart`);
-  if (apart > PARITY_FRAMES) process.exitCode = 1;
+  console.log(`${parity.length} moments, at most ${apart} frames and ${Math.max(...parity.map((r) => r.difference))} levels apart`);
+  if (!sameFrames(parity)) process.exitCode = 1;
 } finally {
   await stopApp(app);
   await removeDir(work);

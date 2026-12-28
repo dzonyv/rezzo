@@ -32,6 +32,12 @@ export const WORD_SHARE = 0.5;
 
 /** The preview and the export may be this many frames apart at the same moment. */
 export const PARITY_FRAMES = 1;
+/**
+ * And look this different, as a mean over the picture in levels of 0 to 255.
+ * Compression alone gives under 2 here; one other word in the captions gave
+ * about 3, though the frames were still the same ones.
+ */
+export const PARITY_DIFFERENCE = 2.5;
 
 /** What can be wrong with an insert. The planted mistakes are the first three. */
 export const PROBLEMS = ['covers_face', 'hides_captions', 'wrong_moment', 'outside_picture', 'unreadable', 'other'] as const;

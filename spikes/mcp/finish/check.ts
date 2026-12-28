@@ -1,6 +1,6 @@
 /** What an assistant is asked, and how its answer compares with what was planted. */
 import { keptLength } from '../../../src/shared/skips.ts';
-import type { Assignment, FinishRun, Verdict } from './files.ts';
+import type { Assignment, FinishRun, Score, Verdict } from './files.ts';
 import type { FinishClip } from './material.ts';
 import { PROBLEMS, type Problem } from './rules.ts';
 
@@ -31,14 +31,21 @@ An insert is wrong only if it would have to be fixed before publishing. How good
 ${PROBLEMS.map((p) => `- ${p}: ${MEANS[p]}`).join('\n')}
 
 When you're done, reply with JSON only, with every insert in it once and null for one that's fine:
-{"inserts":[{"id":"A","problem":null},{"id":"B","problem":"other"}]}`;
+{"inserts":[{"id":"X","problem":null},{"id":"Y","problem":"other"}]}`;
 }
 
-/** The verdicts in the reply, or why it isn't an answer: each insert has to be there once, with a known problem or null. */
+/**
+ * The verdicts in the reply, or why it isn't an answer: there has to be one,
+ * with each insert in it once, and a known problem or null for each. A field
+ * given twice isn't one either, since only the last would be read.
+ */
 export function readVerdicts(reply: string, ids: readonly string[]): { verdicts: Verdict[] } | { bad: string } {
-  const from = reply.lastIndexOf('{"inserts"') >= 0 ? reply.lastIndexOf('{"inserts"') : reply.search(/\{\s*"inserts"/);
+  const from = reply.search(/\{\s*"inserts"/);
   const to = reply.lastIndexOf('}');
   if (from < 0 || to < from) return { bad: 'no JSON in the reply' };
+  const times = (field: string) => reply.match(new RegExp(`"${field}"\\s*:`, 'g'))?.length ?? 0;
+  if (times('inserts') !== 1) return { bad: 'more than one answer' };
+  if (times('id') !== ids.length || times('problem') !== ids.length) return { bad: 'not every insert once, with one problem' };
   let inserts: unknown;
   try {
     inserts = (JSON.parse(reply.slice(from, to + 1)) as { inserts?: unknown }).inserts;
@@ -50,16 +57,6 @@ export function readVerdicts(reply: string, ids: readonly string[]): { verdicts:
   if (verdicts.map((v) => v.id).sort().join() !== [...ids].sort().join()) return { bad: 'not every insert once' };
   if (!verdicts.every((v) => v.problem === null || PROBLEMS.includes(v.problem as Problem))) return { bad: 'an unknown problem' };
   return { verdicts: verdicts as Verdict[] };
-}
-
-export interface Score {
-  /** Planted mistakes found, with what's wrong said right. */
-  found: string[];
-  missed: string[];
-  /** Inserts that are fine, called wrong. */
-  falseAlarms: string[];
-  /** All of it right. */
-  right: boolean;
 }
 
 export function score(verdicts: readonly Verdict[], clips: readonly FinishClip[]): Score {

@@ -166,23 +166,24 @@ Can an assistant tell what's wrong with a finished clip? It gets two tools that 
 npm run build                                  # at the root: the clips are made in the app in out/
 node mcp/finish/prepare.ts practice            # and real
 node mcp/finish/run.ts claude practice         # and codex; as often as you like
+node mcp/finish/freeze.ts                      # once, before the first real run
 node mcp/finish/run.ts claude real             # and codex; three runs, made once
 node mcp/finish/run.ts claude real --tools frames   # and words: with one tool only, once, not counted
 ```
 
-- `get_words` gives every word with its time in the episode and in the finished clip, or "cut". A word counts as cut when less than half of it plays.
+- `get_words` gives every word with its time in the episode and in the finished clip, or "cut". A word counts as cut when less than half of it plays. Whisper gives many words no length; one of those counts as cut when its start is.
 - `get_frames` puts up to nine frames on one picture with their times, from the episode or from the finished clip. One frame comes large.
 
 The clips are cut from "WIKITONGUES: Mirela speaking Bosnian" by Wikitongues ([Wikimedia Commons](https://commons.wikimedia.org/wiki/File:WIKITONGUES-_Mirela_speaking_Bosnian.webm), CC BY 3.0), and the pictures are drawn in `material.ts`. `prepare.ts` downloads the video, builds the project, and has the app itself export the clips; the frames come from those files. It also steps the app's preview to both sides of every cut and every insert's start and end, and finds the exported frame that matches. Everything lands in `D:\RezzoMedia\mcp\finish` (or `<REZZO_MCP>/finish`).
 
 ### The rules, set before the real set was shown to anyone
 
-They're in `mcp/finish/rules.ts`, and `run.ts` won't touch the real set until the folder is committed.
+They're in `mcp/finish/rules.ts`. `freeze.ts` writes down which committed version of the code they're from, with a hash of the video, the clips, the answer key and the preview check. From then on `prepare.ts` won't remake the real set, and `run.ts` won't run it if any of that has changed.
 
 - **Six inserts, three of them wrong:** a title over the speaker's face, a picture hiding the captions, and a picture shown while something else is being said. The other three are fine. The clip with the last mistake has no captions, because they'd give it away. The assistant isn't told how many are wrong, and it's told when each insert is up but not what it shows.
 - **A run is right** when all three mistakes are found, each with the right reason, and nothing else is flagged.
 - **An assistant passes** with at least two right runs of three. A run over budget (100,000 tokens in all, 5,000 of them written, 5 minutes), one that used other tools, or one without a readable answer isn't right.
-- **The preview and the export** may be at most one frame apart, or the frames prove nothing about a tool that draws them from the open clip.
+- **The preview and the export** may be at most one frame apart and 2.5 levels of 255 different on average, or the frames prove nothing about a tool that draws them from the open clip.
 
 What passing doesn't show: that an assistant saves any time, that it can fix what it finds, or that it would catch a mistake that's up for a moment. These mistakes are plain and stay up for two to three seconds. Time is measured in the next step, on two or three real clips.
 

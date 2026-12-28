@@ -1,6 +1,8 @@
 /** Where the finishing check keeps things, outside the repo, and what's in them. */
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { createHash } from 'node:crypto';
+import { mkdir, readFile } from 'node:fs/promises';
 import path from 'node:path';
+import { writeFileAtomic } from '../../../src/node/files.ts';
 import type { ClipSpan } from '../../../src/shared/skips.ts';
 import { mcpDir } from '../answers.ts';
 import type { Client } from '../clients.ts';
@@ -55,10 +57,33 @@ export interface FinishRun {
   /** What was asked of each tool, in order. */
   calls: { tool: string; clip: number; view?: string; times?: number[] }[];
   verdicts: Verdict[];
+  /** As it was scored when the run ended; null for a run that failed. */
+  score: Score | null;
 }
+
+export interface Score {
+  /** Planted mistakes found, with what's wrong said right. */
+  found: string[];
+  missed: string[];
+  /** Inserts that are fine, called wrong. */
+  falseAlarms: string[];
+  /** All of it right. */
+  right: boolean;
+}
+
+/** What the real runs are made with: the code as committed, and a hash of every file the tools read. */
+export interface Frozen {
+  at: string;
+  /** Git's ids of the folders the code is in. */
+  code: string;
+  files: Record<string, string>;
+}
+export const frozenFile = path.join(setDir('real'), 'frozen.json');
 
 export async function saveJson(file: string, value: unknown): Promise<void> {
   await mkdir(path.dirname(file), { recursive: true });
-  await writeFile(file, JSON.stringify(value, null, 1));
+  await writeFileAtomic(file, JSON.stringify(value, null, 1));
 }
 export const loadJson = async <T>(file: string): Promise<T> => JSON.parse(await readFile(file, 'utf8')) as T;
+
+export const hashOf = async (file: string): Promise<string> => createHash('sha256').update(await readFile(file)).digest('hex');
